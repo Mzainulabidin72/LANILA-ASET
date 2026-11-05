@@ -5,7 +5,9 @@ import { useAuth } from '@/contexts/AuthContext'
 import { usePortfolio } from '@/hooks/useWealth'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { computeValuation, isArchived, summarize } from '@/lib/wealth/calc'
-import { ASSET_CLASSES, CLASS_LABEL, CURRENCIES, type AssetClass } from '@/types/wealth'
+import { ASSET_CLASSES, CLASS_LABEL, CURRENCIES, isPhysical, type AssetClass } from '@/types/wealth'
+import { isAvailable } from '@/lib/dashboard'
+import { CONDITION_LABEL } from '@/types/database'
 import CategoryChips from '@/components/wealth/CategoryChips'
 import SummaryCards from '@/components/wealth/SummaryCards'
 import { PortfolioCards, PortfolioTable, type PortfolioRow } from '@/components/wealth/PortfolioTable'
@@ -53,6 +55,13 @@ export default function AssetsPage() {
   const sort: SortKey = sortParam && sortParam in SORTS ? sortParam : 'value_desc'
   const page = Math.max(1, Number(params.get('page')) || 1)
   const q = params.get('q') ?? ''
+  // Filter yang dipakai tautan dari Beranda (angka kartu = isi daftar karena memakai predikat yang sama)
+  const inventoryOnly = params.get('grp') === 'inventory'
+  const availOnly = params.get('avail') === '1'
+  const condParam = params.get('cond') ?? ''
+  const cond = condParam in CONDITION_LABEL ? condParam : ''
+  const stParam = params.get('st') ?? ''
+  const st = ['aktif', 'dipinjam', 'perawatan'].includes(stParam) ? stParam : ''
 
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -87,6 +96,10 @@ export default function AssetsPage() {
       .filter((r) => !cls || r.a.asset_class === cls)
       .filter((r) => !inst || r.a.institution === inst)
       .filter((r) => !cur || r.a.currency === cur)
+      .filter((r) => !inventoryOnly || isPhysical(r.a.asset_class))
+      .filter((r) => !availOnly || isAvailable(r.a))
+      .filter((r) => !cond || r.a.condition === cond)
+      .filter((r) => !st || r.a.status === st)
       .filter((r) => {
         if (!term) return true
         const hay = [r.a.name, r.a.symbol, r.a.institution, r.a.asset_code, r.a.serial_number, r.a.account_last4, r.a.category?.name, CLASS_LABEL[r.a.asset_class]]
@@ -94,10 +107,10 @@ export default function AssetsPage() {
         return hay.includes(term)
       })
       .sort(compare(sort))
-  }, [rows, q, cls, inst, cur, archived, sort])
+  }, [rows, q, cls, inst, cur, archived, sort, inventoryOnly, availOnly, cond, st])
 
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-  const activeFilters = [inst, cur, archived ? '1' : ''].filter(Boolean).length
+  const activeFilters = [inst, cur, archived ? '1' : '', inventoryOnly ? '1' : '', availOnly ? '1' : '', cond, st].filter(Boolean).length
   const hasAny = activeFilters > 0 || !!q || !!cls
   const reset = () => { setSearchInput(''); setParams({}, { replace: true }) }
 
@@ -129,7 +142,7 @@ export default function AssetsPage() {
             {activeFilters > 0 && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-[11px] text-white">{activeFilters}</span>}
           </button>
         </div>
-        <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-2 lg:grid lg:grid-cols-4`}>
+        <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-2 lg:grid lg:grid-cols-6`}>
           <select className="input" value={inst} onChange={(e) => update('inst', e.target.value)} aria-label="Filter institusi">
             <option value="">Semua institusi</option>
             {institutions.map((i) => <option key={i} value={i}>{i}</option>)}
@@ -138,7 +151,17 @@ export default function AssetsPage() {
             <option value="">Semua mata uang</option>
             {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select className="input" value={archived ? 'archived' : ''} onChange={(e) => update('status', e.target.value)} aria-label="Filter status">
+          <select className="input" value={cond} onChange={(e) => update('cond', e.target.value)} aria-label="Filter kondisi">
+            <option value="">Semua kondisi</option>
+            {Object.entries(CONDITION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select className="input" value={st} onChange={(e) => update('st', e.target.value)} aria-label="Filter status aset">
+            <option value="">Semua status aset</option>
+            <option value="aktif">Aktif</option>
+            <option value="dipinjam">Dipinjam</option>
+            <option value="perawatan">Perawatan</option>
+          </select>
+          <select className="input" value={archived ? 'archived' : ''} onChange={(e) => update('status', e.target.value)} aria-label="Filter arsip">
             <option value="">Aktif</option>
             <option value="archived">Diarsipkan</option>
           </select>
@@ -146,6 +169,12 @@ export default function AssetsPage() {
             {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>Urut: {v}</option>)}
           </select>
         </div>
+        {(inventoryOnly || availOnly) && (
+          <div className="flex flex-wrap gap-2" aria-label="Filter dari Beranda">
+            {inventoryOnly && <button type="button" onClick={() => update('grp', '')} className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-brand-50 px-3 text-xs font-semibold text-brand-800 dark:bg-brand-900/40 dark:text-brand-200" aria-label="Hapus filter inventaris fisik">Inventaris fisik <X size={12} aria-hidden="true" /></button>}
+            {availOnly && <button type="button" onClick={() => update('avail', '')} className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-brand-50 px-3 text-xs font-semibold text-brand-800 dark:bg-brand-900/40 dark:text-brand-200" aria-label="Hapus filter tersedia">Tersedia <X size={12} aria-hidden="true" /></button>}
+          </div>
+        )}
         {hasAny && (
           <button onClick={reset} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-brand-300"><X size={14} /> Hapus semua filter</button>
         )}

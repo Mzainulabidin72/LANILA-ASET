@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { todayISO } from '@/lib/dates'
+import { describeActivity, type ActivityKind } from '@/lib/dashboard'
 import { CONDITION_LABEL, type AssetCondition, type AuditLog } from '@/types/database'
 
 export interface ChartDatum { name: string; value: number; key?: string }
@@ -111,6 +113,181 @@ export function useRecentActivity(enabled: boolean) {
         .limit(8)
       if (error) throw error
       return (data ?? []) as AuditLog[]
+    },
+  })
+}
+
+// =====================================================================================
+// Dashboard operasional (peminjaman, perawatan, aktivitas). Setiap bagian punya query sendiri
+// supaya kegagalan satu bagian tidak mematikan bagian lain.
+// =====================================================================================
+
+const LIST_CAP = 500 // batas baris yang diambil untuk menghitung aset unik bermasalah
+
+export interface OpsLoan {
+  id: string
+  asset_id: string
+  loan_date: string
+  due_date: string | null
+  asset: { name: string; asset_code: string } | null
+  employee: { full_name: string } | null
+}
+export interface OpsMaint {
+  id: string
+  asset_id: string
+  title: string
+  scheduled_date: string
+  asset: { name: string; asset_code: string } | null
+}
+
+export interface DashboardLoans {
+  /** sedang dipinjam & belum lewat jatuh tempo */
+  onLoan: number
+  /** belum kembali & lewat jatuh tempo */
+  overdue: number
+  overdueList: OpsLoan[]
+  upcomingList: OpsLoan[]
+  overdueAssetIds: string[]
+  /** true jika daftar terlambat melebihi batas pengambilan (hitungan aset unik bisa kurang) */
+  truncated: boolean
+}
+
+export interface DashboardMaintenance {
+  scheduled: number
+  overdue: number
+  done: number
+  overdueList: OpsMaint[]
+  upcomingList: OpsMaint[]
+  overdueAssetIds: string[]
+  truncated: boolean
+}
+
+const LOAN_SEL = 'id, asset_id, loan_date, due_date, asset:aset_assets(name, asset_code), employee:aset_employees(full_name)'
+const MAINT_SEL = 'id, asset_id, title, scheduled_date, asset:aset_assets(name, asset_code)'
+
+/** Aturan sama dengan halaman Peminjaman (lib/loans.ts): terlambat = belum kembali & jatuh tempo sebelum hari ini. */
+export function useDashboardLoans() {
+  return useQuery({
+    queryKey: ['dashboard', 'loans'],
+    queryFn: async (): Promise<DashboardLoans> => {
+      const today = todayISO()
+      const [late, upcoming] = await Promise.all([
+        supabase.from('aset_loans').select(LOAN_SEL, { count: 'exact' }).is('return_date', null).lt('due_date', today).order('due_date', { ascending: true }).limit(LIST_CAP),
+        supabase.from('aset_loans').select(LOAN_SEL, { count: 'exact' }).is('return_date', null).or(`due_date.is.null,due_date.gte.${today}`)
+          .order('due_date', { ascending: true, nullsFirst: false }).range(0, 4),
+      ])
+      if (late.error) throw late.error
+      if (upcoming.error) throw upcoming.error
+      const overdueList = (late.data ?? []) as unknown as OpsLoan[]
+      return {
+        onLoan: upcoming.count ?? 0,
+        overdue: late.count ?? 0,
+        overdueList,
+        upcomingList: (upcoming.data ?? []) as unknown as OpsLoan[],
+        overdueAssetIds: overdueList.map((l) => l.asset_id),
+        truncated: (late.count ?? 0) > overdueList.length,
+      }
+    },
+  })
+}
+
+/** Aturan sama dengan halaman Perawatan (lib/maintenance.ts): terlambat = masih terjadwal & tanggal jadwal sebelum hari ini. */
+export function useDashboardMaintenance() {
+  return useQuery({
+    queryKey: ['dashboard', 'maintenance'],
+    queryFn: async (): Promise<DashboardMaintenance> => {
+      const today = todayISO()
+      const [late, upcoming, done] = await Promise.all([
+        supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'terjadwal').lt('scheduled_date', today).order('scheduled_date', { ascending: true }).limit(LIST_CAP),
+        supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'terjadwal').gte('scheduled_date', today).order('scheduled_date', { ascending: true }).range(0, 4),
+        supabase.from('aset_maintenances').select('id', { count: 'exact', head: true }).eq('status', 'selesai'),
+      ])
+      if (late.error) throw late.error
+      if (upcoming.error) throw upcoming.error
+      if (done.error) throw done.error
+      const overdueList = (late.data ?? []) as unknown as OpsMaint[]
+      return {
+        scheduled: upcoming.count ?? 0,
+        overdue: late.count ?? 0,
+        done: done.count ?? 0,
+        overdueList,
+        upcomingList: (upcoming.data ?? []) as unknown as OpsMaint[],
+        overdueAssetIds: overdueList.map((m) => m.asset_id),
+        truncated: (late.count ?? 0) > overdueList.length,
+      }
+    },
+  })
+}
+
+export interface ActivityItem {
+  id: number
+  kind: ActivityKind
+  text: string
+  assetName: string | null
+  assetCode: string | null
+  detail: string | null
+  actor: string | null
+  at: string
+  assetId: string | null
+}
+
+interface RawLog {
+  id: number
+  asset_id: string | null
+  entity_type: string
+  action: 'INSERT' | 'UPDATE' | 'DELETE'
+  old_data: Record<string, unknown> | null
+  new_data: Record<string, unknown> | null
+  changed_by: string | null
+  created_at: string
+}
+
+/**
+ * Aktivitas dari log audit (urut terbaru). Hanya Admin/Staf yang boleh membaca log (aturan akses).
+ * Nama pelaku hanya tersedia untuk Admin; selain itu hanya "Anda" untuk aksi sendiri.
+ */
+export function useDashboardActivity(enabled: boolean, who: { isAdmin: boolean; userId?: string }) {
+  return useQuery({
+    queryKey: ['dashboard', 'activity', who.isAdmin, who.userId],
+    enabled,
+    queryFn: async (): Promise<ActivityItem[]> => {
+      const { data, error } = await supabase
+        .from('aset_audit_logs')
+        .select('id, asset_id, entity_type, action, old_data, new_data, changed_by, created_at')
+        .order('created_at', { ascending: false })
+        .limit(60)
+      if (error) throw error
+
+      const described = ((data ?? []) as RawLog[])
+        .map((log) => ({ log, info: describeActivity(log) }))
+        .filter((x): x is { log: RawLog; info: NonNullable<ReturnType<typeof describeActivity>> } => x.info !== null)
+        .slice(0, 10)
+
+      const assetIds = [...new Set(described.map((d) => d.log.asset_id).filter((x): x is string => !!x))]
+      const actorIds = who.isAdmin ? [...new Set(described.map((d) => d.log.changed_by).filter((x): x is string => !!x))] : []
+      const [assets, actors] = await Promise.all([
+        assetIds.length ? supabase.from('aset_assets').select('id, name, asset_code').in('id', assetIds) : Promise.resolve({ data: [], error: null }),
+        actorIds.length ? supabase.from('aset_profiles').select('id, full_name').in('id', actorIds) : Promise.resolve({ data: [], error: null }),
+      ])
+      // Gagal mengambil nama bukan alasan menggagalkan seluruh daftar: tampil tanpa nama
+      const assetMap = new Map((assets.data ?? []).map((a) => [a.id as string, a as { name: string; asset_code: string }]))
+      const actorMap = new Map((actors.data ?? []).map((p) => [p.id as string, (p as { full_name: string }).full_name]))
+
+      return described.map(({ log, info }) => {
+        const asset = log.asset_id ? assetMap.get(log.asset_id) : undefined
+        const actor = log.changed_by === who.userId ? 'Anda' : log.changed_by ? (actorMap.get(log.changed_by) ?? null) : null
+        return {
+          id: log.id,
+          kind: info.kind,
+          text: info.text,
+          assetName: asset?.name ?? (info.kind === 'asset' ? info.name : null),
+          assetCode: asset?.asset_code ?? null,
+          detail: info.kind === 'maintenance' ? info.name : null,
+          actor,
+          at: log.created_at,
+          assetId: log.asset_id,
+        }
+      })
     },
   })
 }
