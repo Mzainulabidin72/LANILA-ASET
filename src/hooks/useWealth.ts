@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import type { AssetWithRefs } from '@/hooks/useAssets'
 import type { ValuationSource } from '@/types/wealth'
+import { ensureDemoData, isDemoMode } from '@/lib/demo'
 
 const SELECT = '*, category:aset_categories(name), location:aset_locations(name), employee:aset_employees(full_name)'
 const PAGE = 1000
 
 /** Seluruh aset yang boleh dilihat pengguna (RLS memastikan aset pribadi orang lain tidak ikut). */
 export async function fetchPortfolio(): Promise<AssetWithRefs[]> {
+  if (isDemoMode()) return ensureDemoData().assets as unknown as AssetWithRefs[]
   const out: AssetWithRefs[] = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase.from('aset_assets').select(SELECT).order('created_at', { ascending: false }).order('id').range(from, from + PAGE - 1)

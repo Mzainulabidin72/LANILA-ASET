@@ -5,11 +5,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { ROLE_LABEL } from '@/types/database'
 import { NAV_ITEMS } from './navigation'
+import { useDemo } from '@/contexts/DemoContext'
 
 /** Sidebar untuk laptop/desktop (layar >= lg). */
 export default function Sidebar() {
   const { profile, role, signOut, can } = useAuth()
   const { theme, toggleTheme } = useTheme()
+  const { demoMode, setDemoMode } = useDemo()
   const items = NAV_ITEMS.filter((i) => !i.roles || can(...i.roles))
 
   return (
@@ -36,6 +38,18 @@ export default function Sidebar() {
         ))}
       </nav>
       <div className="border-t border-slate-200 p-3 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => setDemoMode(!demoMode)}
+          className={`mb-2 flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 text-sm font-semibold transition ${
+            demoMode ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+          }`}
+        >
+          <span>{demoMode ? 'Demo aktif' : 'Mode real'}</span>
+          <span className={`h-5 w-9 rounded-full p-0.5 ${demoMode ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
+            <span className={`block h-4 w-4 rounded-full bg-white transition ${demoMode ? 'translate-x-4' : ''}`} />
+          </span>
+        </button>
         <div className="mb-2 px-2">
           <p className="truncate text-sm font-semibold">{profile?.full_name ?? 'Pengguna'}</p>
           <p className="text-xs text-slate-600 dark:text-slate-400">{role ? ROLE_LABEL[role] : '-'}</p>

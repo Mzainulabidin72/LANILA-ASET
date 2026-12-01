@@ -8,6 +8,7 @@ import {
 } from './reportData'
 import { CONDITION_LABEL, STATUS_LABEL, type AssetCondition, type AssetStatus } from '@/types/database'
 import { PHYSICAL_CLASSES } from '@/types/wealth'
+import { ensureDemoData, isDemoMode } from './demo'
 
 export { REPORT_LABEL }
 export type { AssetReportKind, ExportFormat, ReportAsset, ReportLoan, ReportKind } from './reportData'
@@ -42,6 +43,26 @@ const PAGE = 1000
  * lokasi dan kondisi. Aset keuangan (rekening, saham, dst.) tidak dimasukkan. RLS tetap membatasi baris yang boleh dilihat.
  */
 export async function fetchAssetReportRows(f: AssetReportFilters): Promise<ReportAsset[]> {
+  if (isDemoMode()) {
+    let assets = ensureDemoData().assets.filter((a) => f.status ? a.status === f.status : a.status !== 'dihapus')
+    if (f.category) assets = assets.filter((a) => a.category_id === f.category)
+    if (f.location) assets = assets.filter((a) => a.location_id === f.location)
+    if (f.condition) assets = assets.filter((a) => a.condition === f.condition)
+    return assets.map((a) => ({
+      asset_code: a.asset_code,
+      name: a.name,
+      category: a.category?.name ?? '',
+      brand: a.brand ?? '',
+      model: a.model ?? '',
+      serial_number: a.serial_number ?? '',
+      acquisition_date: a.acquisition_date,
+      acquisition_price: Number(a.acquisition_price ?? 0),
+      location: a.location?.name ?? '',
+      employee: a.employee?.full_name ?? '',
+      condition: a.condition,
+      status: a.status,
+    }))
+  }
   const out: ReportAsset[] = []
   for (let from = 0; ; from += PAGE) {
     let q = supabase
@@ -91,6 +112,26 @@ const STATE_LABEL = { dipinjam: 'Dipinjam', terlambat: 'Terlambat', dikembalikan
 
 export async function fetchLoanReportRows(f: LoanReportFilters): Promise<ReportLoan[]> {
   const today = todayISO()
+  if (isDemoMode()) {
+    let loans = ensureDemoData().loans
+    if (f.from) loans = loans.filter((l) => l.loan_date >= f.from)
+    if (f.to) loans = loans.filter((l) => l.loan_date <= f.to)
+    if (f.state === 'active') loans = loans.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today))
+    if (f.state === 'overdue') loans = loans.filter((l) => l.return_date === null && !!l.due_date && l.due_date < today)
+    if (f.state === 'returned') loans = loans.filter((l) => l.return_date !== null)
+    return loans.map((l) => ({
+      asset_code: l.asset?.asset_code ?? '',
+      asset_name: l.asset?.name ?? '',
+      employee: l.employee?.full_name ?? '',
+      loan_date: l.loan_date,
+      due_date: l.due_date,
+      return_date: l.return_date,
+      state: STATE_LABEL[loanState(l, today)],
+      condition_out: l.condition_out ? CONDITION_LABEL[l.condition_out] : '',
+      condition_in: l.condition_in ? CONDITION_LABEL[l.condition_in] : '',
+      notes: l.notes ?? '',
+    }))
+  }
   const out: ReportLoan[] = []
   for (let from = 0; ; from += PAGE) {
     let q = supabase.from('aset_loans').select('loan_date, due_date, return_date, condition_out, condition_in, notes, asset:aset_assets(asset_code, name), employee:aset_employees(full_name)')

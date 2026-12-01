@@ -6,6 +6,8 @@ import { uuidv4 } from '@/lib/utils'
 import { useOffline } from '@/contexts/OfflineContext'
 import type { LoanCreatePayload, LoanReturnPayload } from '@/lib/offline/ops'
 import type { Loan, AssetCondition } from '@/types/database'
+import { ensureDemoData, isDemoMode } from '@/lib/demo'
+import { returnDemoLoan, saveDemoLoan } from '@/lib/demo'
 
 export type { LoanTab } from '@/lib/loans'
 
@@ -60,6 +62,22 @@ async function resolveSearch(term: string): Promise<SearchIds> {
 }
 
 export async function fetchLoansList(tab: LoanTab, page: number, f: LoanFilters = NO_LOAN_FILTERS, ids: SearchIds | null = null) {
+  if (isDemoMode()) {
+    const today = todayISO()
+    let items = ensureDemoData().loans
+    if (tab === 'active') items = items.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today))
+    else if (tab === 'overdue') items = items.filter((l) => l.return_date === null && !!l.due_date && l.due_date < today)
+    else if (tab === 'returned') items = items.filter((l) => l.return_date !== null)
+    if (f.from) items = items.filter((l) => l.loan_date >= f.from)
+    if (f.to) items = items.filter((l) => l.loan_date <= f.to)
+    const term = f.q.trim().toLowerCase()
+    if (term) items = items.filter((l) => [l.asset?.name, l.asset?.asset_code, l.employee?.full_name].some((v) => v?.toLowerCase().includes(term)))
+    items = [...items].sort((a, b) => f.sort === 'due_soon'
+      ? (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')
+      : f.sort === 'oldest' ? a.loan_date.localeCompare(b.loan_date) : b.loan_date.localeCompare(a.loan_date))
+    const from = (page - 1) * LOAN_PAGE_SIZE
+    return { items: items.slice(from, from + LOAN_PAGE_SIZE) as unknown as LoanWithRefs[], total: items.length }
+  }
   const term = cleanSearch(f.q)
   if (noMatch(term, ids)) return { items: [] as LoanWithRefs[], total: 0 }
   let q = applyFilters(base(), tab, f, term ? ids : null, todayISO())
@@ -73,6 +91,18 @@ export async function fetchLoansList(tab: LoanTab, page: number, f: LoanFilters 
 
 /** Tiga hitungan (head, tanpa mengunduh baris). "Total" = jumlah ketiganya: status saling lepas dan lengkap. */
 export async function fetchLoanCounts(f: LoanFilters, ids: SearchIds | null): Promise<LoanCounts> {
+  if (isDemoMode()) {
+    const today = todayISO()
+    let items = ensureDemoData().loans
+    if (f.from) items = items.filter((l) => l.loan_date >= f.from)
+    if (f.to) items = items.filter((l) => l.loan_date <= f.to)
+    const term = f.q.trim().toLowerCase()
+    if (term) items = items.filter((l) => [l.asset?.name, l.asset?.asset_code, l.employee?.full_name].some((v) => v?.toLowerCase().includes(term)))
+    const onLoan = items.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today)).length
+    const overdue = items.filter((l) => l.return_date === null && !!l.due_date && l.due_date < today).length
+    const returned = items.filter((l) => l.return_date !== null).length
+    return { onLoan, overdue, returned, total: onLoan + overdue + returned }
+  }
   const term = cleanSearch(f.q)
   if (noMatch(term, ids)) return { onLoan: 0, overdue: 0, returned: 0, total: 0 }
   const today = todayISO()
@@ -122,6 +152,7 @@ export function useAssetLoans(assetId: string | undefined) {
     queryKey: ['loans', 'asset', assetId],
     enabled: !!assetId,
     queryFn: async () => {
+      if (isDemoMode()) return ensureDemoData().loans.filter((l) => l.asset_id === assetId) as unknown as LoanWithRefs[]
       const { data, error } = await supabase
         .from('aset_loans')
         .select(SELECT)
@@ -159,6 +190,7 @@ export function useCreateLoan() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ assetName, created_by, ...rest }: CreateLoanInput) => {
+      if (isDemoMode()) return saveDemoLoan({ id: uuidv4(), ...rest })
       const payload: LoanCreatePayload = { id: uuidv4(), ...rest, created_by: created_by ?? null }
       return submit({ type: 'loan.create', label: `Pinjamkan aset${assetName ? `: ${assetName}` : ''}`, payload })
     },
@@ -180,6 +212,7 @@ export function useReturnLoan() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ assetName, ...rest }: ReturnLoanInput) => {
+      if (isDemoMode()) return returnDemoLoan(rest)
       const payload: LoanReturnPayload = rest
       return submit({ type: 'loan.return', label: `Kembalikan aset${assetName ? `: ${assetName}` : ''}`, payload })
     },

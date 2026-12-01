@@ -1,7 +1,9 @@
 /** UUID v4. crypto.randomUUID hanya ada di HTTPS/localhost, jadi ada cadangan untuk http://IP-LAN. */
 export function uuidv4(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
-  const b = crypto.getRandomValues(new Uint8Array(16))
+  const cryptoApi = (globalThis as unknown as { crypto?: { randomUUID?: () => string } }).crypto
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID()
+  const b = new Uint8Array(16)
+  for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256)
   b[6] = (b[6] & 0x0f) | 0x40
   b[8] = (b[8] & 0x3f) | 0x80
   const h = [...b].map((x) => x.toString(16).padStart(2, '0'))

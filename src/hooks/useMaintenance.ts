@@ -7,6 +7,8 @@ import { uuidv4 } from '@/lib/utils'
 import { useOffline } from '@/contexts/OfflineContext'
 import type { MaintCancelPayload, MaintCompletePayload, MaintSavePayload } from '@/lib/offline/ops'
 import type { Maintenance } from '@/types/database'
+import { ensureDemoData, isDemoMode } from '@/lib/demo'
+import { cancelDemoMaintenance, completeDemoMaintenance, deleteDemoMaintenance, saveDemoMaintenance } from '@/lib/demo'
 
 export interface MaintenanceWithRefs extends Maintenance {
   asset: { asset_code: string; name: string } | null
@@ -58,6 +60,23 @@ async function resolveAssetIds(term: string): Promise<string[]> {
 }
 
 export async function fetchMaintenanceList(tab: MaintTab, page: number, f: MaintFilters = NO_MAINT_FILTERS, assetIds: string[] | null = null) {
+  if (isDemoMode()) {
+    const today = todayISO()
+    let items = ensureDemoData().maintenances
+    if (tab === 'upcoming') items = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today)
+    else if (tab === 'overdue') items = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date < today)
+    else if (tab === 'done') items = items.filter((m) => m.status === 'selesai')
+    if (f.from) items = items.filter((m) => m.scheduled_date >= f.from)
+    if (f.to) items = items.filter((m) => m.scheduled_date <= f.to)
+    const term = f.q.trim().toLowerCase()
+    if (term) items = items.filter((m) => [m.title, m.description, m.asset?.name, m.asset?.asset_code].some((v) => v?.toLowerCase().includes(term)))
+    items = [...items].sort((a, b) => f.sort === 'sched_desc'
+      ? b.scheduled_date.localeCompare(a.scheduled_date)
+      : f.sort === 'created' ? b.created_at.localeCompare(a.created_at)
+      : a.scheduled_date.localeCompare(b.scheduled_date))
+    const from = (page - 1) * MAINT_PAGE_SIZE
+    return { items: items.slice(from, from + MAINT_PAGE_SIZE) as unknown as MaintenanceWithRefs[], total: items.length }
+  }
   const q = applySort(applyFilters(base(), tab, f, assetIds, todayISO()), tab, f.sort)
   const from = (page - 1) * MAINT_PAGE_SIZE
   const { data, count, error } = await q.range(from, from + MAINT_PAGE_SIZE - 1)
@@ -67,6 +86,20 @@ export async function fetchMaintenanceList(tab: MaintTab, page: number, f: Maint
 
 /** Hitungan (head, tanpa mengunduh baris). Total = terjadwal + terlambat + selesai + dibatalkan: status saling lepas dan lengkap. */
 export async function fetchMaintCounts(f: MaintFilters, assetIds: string[] | null): Promise<MaintCounts> {
+  if (isDemoMode()) {
+    const today = todayISO()
+    let items = ensureDemoData().maintenances
+    if (f.from) items = items.filter((m) => m.scheduled_date >= f.from)
+    if (f.to) items = items.filter((m) => m.scheduled_date <= f.to)
+    const term = f.q.trim().toLowerCase()
+    if (term) items = items.filter((m) => [m.title, m.description, m.asset?.name, m.asset?.asset_code].some((v) => v?.toLowerCase().includes(term)))
+    const scheduled = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today).length
+    const overdue = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date < today).length
+    const done = items.filter((m) => m.status === 'selesai').length
+    const cancelled = items.filter((m) => m.status === 'dibatalkan').length
+    const dueSoon = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today && m.scheduled_date <= addDaysISO(today, DUE_SOON_DAYS)).length
+    return { scheduled, overdue, done, cancelled, total: scheduled + overdue + done + cancelled, dueSoon }
+  }
   const today = todayISO()
   const count = async (scope: Scope, extra?: (q: Q) => Q) => {
     let q = applyFilters(supabase.from('aset_maintenances').select(SELECT, { count: 'exact', head: true }), scope, f, assetIds, today)
@@ -122,6 +155,7 @@ export function useAssetMaintenance(assetId: string | undefined) {
     queryKey: ['maintenance', 'asset', assetId],
     enabled: !!assetId,
     queryFn: async () => {
+      if (isDemoMode()) return ensureDemoData().maintenances.filter((m) => m.asset_id === assetId) as unknown as MaintenanceWithRefs[]
       const { data, error } = await supabase
         .from('aset_maintenances')
         .select(SELECT)
@@ -157,6 +191,7 @@ export function useSaveMaintenance() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ id, created_by, ...rest }: SaveMaintenanceInput) => {
+      if (isDemoMode()) return saveDemoMaintenance({ id: id ?? uuidv4(), ...rest })
       const payload: MaintSavePayload = { id: id ?? uuidv4(), isNew: !id, ...rest, created_by: created_by ?? null }
       return submit({ type: 'maint.save', label: `${id ? 'Ubah' : 'Jadwalkan'} perawatan: ${rest.title}`, payload })
     },
@@ -179,6 +214,10 @@ export function useCompleteMaintenance() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ item, completed_date, cost, performed_by, schedule_next, userId }: CompleteInput) => {
+      if (isDemoMode()) {
+        completeDemoMaintenance({ id: item.id, completed_date, cost, performed_by })
+        return { queued: false, nextCreated: !!(schedule_next && item.interval_days) }
+      }
       const willRepeat = schedule_next && !!item.interval_days
       const payload: MaintCompletePayload = {
         id: item.id,
@@ -206,6 +245,7 @@ export function useCancelMaintenance() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ id, title }: { id: string; title?: string }) => {
+      if (isDemoMode()) return cancelDemoMaintenance(id)
       const payload: MaintCancelPayload = { id }
       return submit({ type: 'maint.cancel', label: `Batalkan perawatan${title ? `: ${title}` : ''}`, payload })
     },
@@ -217,6 +257,7 @@ export function useDeleteMaintenance() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
+      if (isDemoMode()) return deleteDemoMaintenance(id)
       const { error } = await supabase.from('aset_maintenances').delete().eq('id', id)
       if (error) throw error
     },

@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { todayISO } from '@/lib/dates'
 import { describeActivity, type ActivityKind } from '@/lib/dashboard'
 import { CONDITION_LABEL, type AssetCondition, type AuditLog } from '@/types/database'
+import { ensureDemoData, isDemoMode } from '@/lib/demo'
 
 export interface ChartDatum { name: string; value: number; key?: string }
 
@@ -63,6 +64,25 @@ export function useDashboardSummary() {
   return useQuery({
     queryKey: ['dashboard', 'summary'],
     queryFn: async (): Promise<DashboardSummary> => {
+      if (isDemoMode()) {
+        const demo = ensureDemoData()
+        const assets = demo.assets.filter((a) => a.status !== 'dihapus')
+        const catName = new Map(demo.categories.map((c) => [c.id, c.name]))
+        const locName = new Map(demo.locations.map((l) => [l.id, l.name]))
+        const countByDemo = (pick: (r: typeof assets[number]) => string, labelOf: (k: string) => string) => {
+          const map = new Map<string, number>()
+          assets.forEach((r) => map.set(pick(r), (map.get(pick(r)) ?? 0) + 1))
+          return [...map.entries()].map(([key, value]) => ({ key, name: labelOf(key), value })).sort((a, b) => b.value - a.value)
+        }
+        return {
+          totalAssets: assets.length,
+          totalValue: assets.reduce((sum, a) => sum + Number(a.current_value ?? a.acquisition_price ?? 0), 0),
+          loanedCount: assets.filter((a) => a.status === 'dipinjam').length,
+          byCategory: countByDemo((a) => a.category_id ?? '-', (k) => catName.get(k) ?? 'Tanpa kategori'),
+          byCondition: countByDemo((a) => a.condition, (k) => CONDITION_LABEL[k as AssetCondition] ?? k),
+          byLocation: countByDemo((a) => a.location_id ?? '-', (k) => locName.get(k) ?? 'Tanpa lokasi'),
+        }
+      }
       const [assets, cats, locs] = await Promise.all([
         fetchAllAssets(),
         supabase.from('aset_categories').select('id, name'),
@@ -171,6 +191,25 @@ export function useDashboardLoans() {
     queryKey: ['dashboard', 'loans'],
     queryFn: async (): Promise<DashboardLoans> => {
       const today = todayISO()
+      if (isDemoMode()) {
+        const loans = ensureDemoData().loans
+        const overdueList = loans.filter((l) => l.return_date === null && !!l.due_date && l.due_date < today).map((l) => ({
+          id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date,
+          asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name } : null,
+        })) as OpsLoan[]
+        const upcomingList = loans.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today)).slice(0, 5).map((l) => ({
+          id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date,
+          asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name } : null,
+        })) as OpsLoan[]
+        return {
+          onLoan: loans.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today)).length,
+          overdue: overdueList.length,
+          overdueList,
+          upcomingList,
+          overdueAssetIds: overdueList.map((l) => l.asset_id),
+          truncated: false,
+        }
+      }
       const [late, upcoming] = await Promise.all([
         supabase.from('aset_loans').select(LOAN_SEL, { count: 'exact' }).is('return_date', null).lt('due_date', today).order('due_date', { ascending: true }).limit(LIST_CAP),
         supabase.from('aset_loans').select(LOAN_SEL, { count: 'exact' }).is('return_date', null).or(`due_date.is.null,due_date.gte.${today}`)
@@ -197,6 +236,25 @@ export function useDashboardMaintenance() {
     queryKey: ['dashboard', 'maintenance'],
     queryFn: async (): Promise<DashboardMaintenance> => {
       const today = todayISO()
+      if (isDemoMode()) {
+        const items = ensureDemoData().maintenances
+        const overdueList = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date < today).map((m) => ({
+          id: m.id, asset_id: m.asset_id, title: m.title, scheduled_date: m.scheduled_date, asset: m.asset,
+        })) as OpsMaint[]
+        const upcomingList = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today).slice(0, 5).map((m) => ({
+          id: m.id, asset_id: m.asset_id, title: m.title, scheduled_date: m.scheduled_date, asset: m.asset,
+        })) as OpsMaint[]
+        const scheduledCount = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today).length
+        return {
+          scheduled: scheduledCount,
+          overdue: overdueList.length,
+          done: items.filter((m) => m.status === 'selesai').length,
+          overdueList,
+          upcomingList,
+          overdueAssetIds: overdueList.map((m) => m.asset_id),
+          truncated: false,
+        }
+      }
       const [late, upcoming, done] = await Promise.all([
         supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'terjadwal').lt('scheduled_date', today).order('scheduled_date', { ascending: true }).limit(LIST_CAP),
         supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'terjadwal').gte('scheduled_date', today).order('scheduled_date', { ascending: true }).range(0, 4),

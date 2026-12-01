@@ -5,6 +5,8 @@ import { uuidv4 } from '@/lib/utils'
 import { useOffline } from '@/contexts/OfflineContext'
 import type { AssetSavePayload, AssetStatusPayload } from '@/lib/offline/ops'
 import type { Asset, AssetStatus, AuditLog } from '@/types/database'
+import { ensureDemoData, isDemoMode } from '@/lib/demo'
+import { saveDemoAsset, setDemoAssetStatus } from '@/lib/demo'
 
 export interface AssetWithRefs extends Asset {
   category: { name: string } | null
@@ -42,6 +44,25 @@ const sanitize = (s: string) => s.replace(/[%,()*\\]/g, ' ').trim()
 
 // ---- fungsi pengambil data (juga dipakai fitur "Siapkan data offline") ----
 export async function fetchAssetsList(f: AssetFilters) {
+  if (isDemoMode()) {
+    const demo = ensureDemoData()
+    let items = demo.assets.filter((a) => f.status ? a.status === f.status : a.status !== 'dihapus')
+    if (f.category) items = items.filter((a) => a.category_id === f.category)
+    if (f.location) items = items.filter((a) => a.location_id === f.location)
+    if (f.condition) items = items.filter((a) => a.condition === f.condition)
+    const term = f.search.trim().toLowerCase()
+    if (term) items = items.filter((a) => [a.name, a.asset_code, a.serial_number, a.brand].some((v) => v?.toLowerCase().includes(term)))
+    items = [...items].sort((a, b) => {
+      if (f.sort === 'name_asc') return a.name.localeCompare(b.name, 'id')
+      if (f.sort === 'name_desc') return b.name.localeCompare(a.name, 'id')
+      if (f.sort === 'price_asc') return a.acquisition_price - b.acquisition_price
+      if (f.sort === 'price_desc') return b.acquisition_price - a.acquisition_price
+      if (f.sort === 'oldest') return a.created_at.localeCompare(b.created_at)
+      return b.created_at.localeCompare(a.created_at)
+    })
+    const from = (f.page - 1) * PAGE_SIZE
+    return { items: items.slice(from, from + PAGE_SIZE) as unknown as AssetWithRefs[], total: items.length }
+  }
   let q = supabase.from('aset_assets').select(SELECT, { count: 'exact' })
   q = f.status ? q.eq('status', f.status) : q.neq('status', 'dihapus')
   if (f.category) q = q.eq('category_id', f.category)
@@ -62,6 +83,7 @@ export async function fetchAssetsList(f: AssetFilters) {
 }
 
 export async function fetchAssetDetail(id: string) {
+  if (isDemoMode()) return (ensureDemoData().assets.find((a) => a.id === id) as unknown as AssetWithRefs) ?? null
   const { data, error } = await supabase.from('aset_assets').select(SELECT).eq('id', id).maybeSingle()
   if (error) throw error
   return (data as unknown as AssetWithRefs | null) ?? null
@@ -69,16 +91,19 @@ export async function fetchAssetDetail(id: string) {
 
 type Option = { id: string; name: string }
 export async function fetchCategoryOptions(): Promise<Option[]> {
+  if (isDemoMode()) return ensureDemoData().categories.map(({ id, name }) => ({ id, name }))
   const { data, error } = await supabase.from('aset_categories').select('id, name').order('name')
   if (error) throw error
   return (data ?? []) as Option[]
 }
 export async function fetchLocationOptions(): Promise<Option[]> {
+  if (isDemoMode()) return ensureDemoData().locations.map(({ id, name }) => ({ id, name }))
   const { data, error } = await supabase.from('aset_locations').select('id, name').order('name')
   if (error) throw error
   return (data ?? []) as Option[]
 }
 export async function fetchEmployeeOptions(): Promise<{ id: string; full_name: string }[]> {
+  if (isDemoMode()) return ensureDemoData().employees.filter((e) => e.is_active).map(({ id, full_name }) => ({ id, full_name }))
   const { data, error } = await supabase.from('aset_employees').select('id, full_name').eq('is_active', true).order('full_name')
   if (error) throw error
   return (data ?? []) as { id: string; full_name: string }[]
@@ -149,6 +174,10 @@ export function useSaveAsset() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ id, row, label, photoFile, removePhoto, oldPhotoPath, userId }: SaveInput): Promise<{ id: string; queued: boolean }> => {
+      if (isDemoMode()) {
+        const assetId = id ?? uuidv4()
+        return { id: assetId, ...(saveDemoAsset({ id: assetId, row, isNew: !id })) }
+      }
       const assetId = id ?? uuidv4()
       const photo = photoFile ? await compressImage(photoFile) : undefined
       const payload: AssetSavePayload = {
@@ -176,6 +205,7 @@ export function useSetAssetStatus() {
   const { submit } = useOffline()
   return useMutation({
     mutationFn: async ({ id, status, name }: { id: string; status: AssetStatus; name?: string }) => {
+      if (isDemoMode()) return setDemoAssetStatus(id, status)
       const payload: AssetStatusPayload = { id, status }
       return submit({ type: 'asset.status', label: `${status === 'dihapus' ? 'Hapus' : 'Pulihkan'} aset${name ? `: ${name}` : ''}`, payload })
     },
