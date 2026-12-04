@@ -92,6 +92,7 @@ export function createDemoState(): DemoState {
     'Nadia Putri', 'Arif Hidayat', 'Maya Kartika', 'Dimas Wijaya', 'Rina Amelia',
     'Fajar Maulana', 'Intan Permata', 'Yoga Setiawan', 'Lina Marlina', 'Galih Ramadhan',
     'Putri Ayu', 'Hendra Kusuma', 'Rani Safitri', 'Andi Prakoso', 'Sinta Dewi',
+    'Taufik Rahman', 'Nabila Az Zahra', 'Reza Nugraha', 'Vina Oktaviani', 'Budi Santoso',
   ]
   const employees: Employee[] = names.map((full_name, i) => ({
     id: id('employee', i + 1),
@@ -101,7 +102,7 @@ export function createDemoState(): DemoState {
     position: i % 4 === 0 ? 'Supervisor' : i % 3 === 0 ? 'Senior Staff' : 'Staff',
     phone: `0812-${String(10000000 + i * 731).padStart(8, '0')}`,
     email: `${full_name.toLowerCase().replace(/ /g, '.')}@lanila.id`,
-    is_active: i < 18,
+    is_active: i < 23,
     created_at: created,
   })) as Employee[]
 
@@ -131,7 +132,7 @@ export function createDemoState(): DemoState {
     const location = locations[i % locations.length]
     const employee = employees[i % employees.length]
     const condition: AssetCondition = i < 105 ? 'baik' : i < 120 ? 'rusak_ringan' : i < 126 ? 'rusak_berat' : 'hilang'
-    const status = i >= 126 ? 'dihapus' : i < 12 ? 'dipinjam' : i >= 12 && i < 20 ? 'perawatan' : 'aktif'
+    const status = i >= 126 ? 'dihapus' : i < 12 ? 'dipinjam' : i >= 40 && i < 48 ? 'perawatan' : 'aktif'
     const acquisition = addDays(now, -(365 + (i * 29) % 1460))
     const acquisitionPrice = i % 7 === 2 ? 220000000 : i % 7 === 5 ? 8500000 : 1800000 + (i % 18) * 850000
     const currentValue = Math.round(acquisitionPrice * (0.62 + (i % 30) / 100))
@@ -216,7 +217,7 @@ export function createDemoState(): DemoState {
 
   const maintenances: DemoMaintenance[] = []
   for (let i = 0; i < 32; i++) {
-    const asset = assets[(i * 4) % 126]
+    const asset = i < 8 ? assets[40 + i] : assets[48 + ((i - 8) * 3) % 78]
     if (i < 8) {
       const scheduled = i < 2 ? addDays(now, -(i + 3)) : addDays(now, i * 4 + 2)
       maintenances.push({
@@ -230,6 +231,7 @@ export function createDemoState(): DemoState {
         cost: 500000 + i * 125000,
         status: 'terjadwal',
         performed_by: employees[i % employees.length].full_name,
+        responsible_employee_id: employees[i % employees.length].id,
         created_by: 'demo-admin',
         created_at: iso(addDays(now, -12)),
         asset: { asset_code: asset.asset_code, name: asset.name },
@@ -247,6 +249,7 @@ export function createDemoState(): DemoState {
         cost: 750000 + i * 180000,
         status: 'selesai',
         performed_by: employees[i % employees.length].full_name,
+        responsible_employee_id: employees[i % employees.length].id,
         created_by: 'demo-admin',
         created_at: iso(addDays(completed, -7)),
         asset: { asset_code: asset.asset_code, name: asset.name },
@@ -363,6 +366,7 @@ export function saveDemoMaintenance(input: {
       cost: input.cost,
       status: 'terjadwal',
       performed_by: input.performed_by,
+      responsible_employee_id: null,
       created_by: 'demo-admin',
       created_at: iso(new Date()),
       asset: { asset_code: asset.asset_code, name: asset.name },

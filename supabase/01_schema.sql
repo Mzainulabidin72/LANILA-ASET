@@ -63,6 +63,7 @@ create table if not exists public.aset_employees (
   id uuid primary key default gen_random_uuid(),
   full_name text not null,
   employee_number text unique,
+  department text,
   position text,
   phone text,
   email text,
@@ -70,6 +71,7 @@ create table if not exists public.aset_employees (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.aset_employees add column if not exists department text;
 drop trigger if exists trg_aset_categories_updated on public.aset_categories;
 create trigger trg_aset_categories_updated before update on public.aset_categories
   for each row execute function public.aset_set_updated_at();
@@ -194,16 +196,19 @@ create table if not exists public.aset_maintenances (
   cost           numeric(15,2) not null default 0 check (cost >= 0),
   status         public.aset_maintenance_status not null default 'terjadwal',
   performed_by   text,
+  responsible_employee_id uuid references public.aset_employees(id) on delete set null,
   created_by     uuid references auth.users(id) on delete set null,
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
+alter table public.aset_maintenances add column if not exists responsible_employee_id uuid references public.aset_employees(id) on delete set null;
 drop trigger if exists trg_aset_maint_updated on public.aset_maintenances;
 create trigger trg_aset_maint_updated before update on public.aset_maintenances
   for each row execute function public.aset_set_updated_at();
 
 create index if not exists idx_aset_maint_asset on public.aset_maintenances(asset_id);
 create index if not exists idx_aset_maint_sched on public.aset_maintenances(scheduled_date) where status = 'terjadwal';
+create index if not exists idx_aset_maint_employee on public.aset_maintenances(responsible_employee_id);
 
 -- ---------- AUDIT LOG ----------
 create table if not exists public.aset_audit_logs (
@@ -245,6 +250,40 @@ drop trigger if exists trg_aset_audit_maint on public.aset_maintenances;
 create trigger trg_aset_audit_maint after insert or update or delete on public.aset_maintenances
   for each row execute function public.aset_log_changes();
 
+-- Sinkronisasi status aset untuk siklus perawatan.
+create or replace function public.aset_sync_maintenance()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_asset uuid;
+begin
+  v_asset := coalesce(new.asset_id, old.asset_id);
+  if tg_op = 'INSERT' and new.status = 'terjadwal' then
+    update public.aset_assets
+       set status = 'perawatan'
+     where id = v_asset and status = 'aktif';
+  elsif tg_op = 'UPDATE' and new.status = 'terjadwal' and old.status <> 'terjadwal' then
+    update public.aset_assets
+       set status = 'perawatan'
+     where id = v_asset and status = 'aktif';
+  elsif tg_op in ('UPDATE','DELETE') then
+    if not exists (
+      select 1 from public.aset_loans
+      where asset_id = v_asset and return_date is null
+    ) and not exists (
+      select 1 from public.aset_maintenances
+      where asset_id = v_asset and status = 'terjadwal'
+    ) then
+      update public.aset_assets set status = 'aktif'
+      where id = v_asset and status = 'perawatan';
+    end if;
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+
+drop trigger if exists trg_aset_maint_sync on public.aset_maintenances;
+create trigger trg_aset_maint_sync after insert or update or delete on public.aset_maintenances
+  for each row execute function public.aset_sync_maintenance();
+
 -- ---------- VIEW: perawatan jatuh tempo ----------
 create or replace view public.aset_v_maintenance_due
 with (security_invoker = true) as
@@ -253,3 +292,14 @@ select m.id, m.asset_id, a.asset_code, a.name as asset_name, m.title, m.schedule
 from public.aset_maintenances m
 join public.aset_assets a on a.id = m.asset_id
 where m.status = 'terjadwal' and m.scheduled_date <= current_date + interval '7 days';
+
+-- Status peminjaman dihitung dinamis; data historis tetap utuh.
+create or replace view public.aset_v_loans_status
+with (security_invoker = true) as
+select l.*,
+       case
+         when l.return_date is not null then 'dikembalikan'::public.aset_loan_status
+         when l.due_date is not null and l.due_date < current_date then 'terlambat'::public.aset_loan_status
+         else 'dipinjam'::public.aset_loan_status
+       end as calculated_status
+from public.aset_loans l;

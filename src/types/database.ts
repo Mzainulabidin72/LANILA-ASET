@@ -20,6 +20,7 @@ export interface Employee {
   id: string
   full_name: string
   employee_number: string | null
+  department: string | null
   position: string | null
   phone: string | null
   email: string | null
@@ -93,6 +94,7 @@ export interface Maintenance {
   cost: number
   status: MaintenanceStatus
   performed_by: string | null
+  responsible_employee_id: string | null
   created_by: string | null
   created_at: string
 }
