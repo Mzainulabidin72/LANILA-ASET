@@ -23,10 +23,10 @@ export default function ActivityFeed({ items, loading, error, allowed, onRetry }
         <p className="py-6 text-center text-sm text-slate-600 dark:text-slate-400">Belum ada aktivitas.</p>
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {items.map((it) => {
+          {items.map((it, index) => {
             const Icon = ICON[it.kind]
             return (
-              <li key={it.id} className="flex items-start gap-3 py-3">
+              <li key={it.id} className="dashboard-enter flex items-start gap-3 py-3" style={{ animationDelay: `${index * 35}ms` }}>
                 <span className="mt-0.5 rounded-lg bg-brand-50 p-1.5 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"><Icon size={14} aria-hidden="true" /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{it.text}</p>

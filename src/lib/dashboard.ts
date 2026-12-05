@@ -1,3 +1,5 @@
+import { addDaysISO } from './dates'
+
 // Definisi KPI dashboard operasional: fungsi MURNI (tanpa React/Supabase) supaya angkanya bisa diuji dan konsisten
 // dengan halaman Aset, Peminjaman, dan Perawatan.
 //
@@ -6,6 +8,15 @@
 export const INVENTORY_CLASSES = ['property', 'vehicle', 'valuable', 'other'] as const
 export const CONDITION_ORDER = ['baik', 'rusak_ringan', 'rusak_berat', 'hilang'] as const
 export type Condition = (typeof CONDITION_ORDER)[number]
+
+export type DashboardRange = 'today' | '7' | '30' | '90' | 'custom'
+export interface DateBounds { from: string; to: string }
+
+export function dashboardDateRange(range: DashboardRange, today: string, customFrom: string, customTo: string): DateBounds {
+  if (range === 'custom') return { from: customFrom, to: customTo }
+  const days = range === 'today' ? 1 : Number(range)
+  return { from: addDaysISO(today, -(days - 1)), to: today }
+}
 
 export interface DashAsset {
   id: string
@@ -78,6 +89,27 @@ export function acquisitionInfo(assets: DashAsset[]): AcquisitionInfo {
     if (!(p > 0)) { missing++; continue }
     if ((a.currency || 'IDR') !== 'IDR') { foreign++; continue }
     total += p
+    counted++
+  }
+  return { total: Math.round((total + Number.EPSILON) * 100) / 100, counted, missing, foreign }
+}
+
+export interface CurrentValueInfo {
+  total: number
+  counted: number
+  missing: number
+  foreign: number
+}
+
+/** Nilai estimasi terkini hanya menjumlahkan snapshot IDR yang benar-benar tersedia. */
+export function currentValueInfo(assets: (DashAsset & { current_value?: number | string | null })[]): CurrentValueInfo {
+  let total = 0, counted = 0, missing = 0, foreign = 0
+  for (const a of assets.filter(isInventory)) {
+    if (a.current_value === null || a.current_value === undefined) { missing++; continue }
+    const value = Number(a.current_value)
+    if (!Number.isFinite(value) || value < 0) { missing++; continue }
+    if ((a.currency || 'IDR') !== 'IDR') { foreign++; continue }
+    total += value
     counted++
   }
   return { total: Math.round((total + Number.EPSILON) * 100) / 100, counted, missing, foreign }

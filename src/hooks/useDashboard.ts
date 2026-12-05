@@ -149,15 +149,18 @@ export interface OpsLoan {
   asset_id: string
   loan_date: string
   due_date: string | null
+  return_date?: string | null
   asset: { name: string; asset_code: string } | null
-  employee: { full_name: string } | null
+  employee: { full_name: string; department?: string | null } | null
 }
 export interface OpsMaint {
   id: string
   asset_id: string
   title: string
   scheduled_date: string
+  completed_date?: string | null
   asset: { name: string; asset_code: string } | null
+  responsible: { full_name: string } | null
 }
 
 export interface DashboardLoans {
@@ -167,6 +170,7 @@ export interface DashboardLoans {
   overdue: number
   overdueList: OpsLoan[]
   upcomingList: OpsLoan[]
+  returnedList: OpsLoan[]
   overdueAssetIds: string[]
   /** true jika daftar terlambat melebihi batas pengambilan (hitungan aset unik bisa kurang) */
   truncated: boolean
@@ -178,12 +182,13 @@ export interface DashboardMaintenance {
   done: number
   overdueList: OpsMaint[]
   upcomingList: OpsMaint[]
+  doneList: OpsMaint[]
   overdueAssetIds: string[]
   truncated: boolean
 }
 
-const LOAN_SEL = 'id, asset_id, loan_date, due_date, asset:aset_assets(name, asset_code), employee:aset_employees(full_name)'
-const MAINT_SEL = 'id, asset_id, title, scheduled_date, asset:aset_assets(name, asset_code)'
+const LOAN_SEL = 'id, asset_id, loan_date, due_date, return_date, asset:aset_assets(name, asset_code), employee:aset_employees(full_name, department)'
+const MAINT_SEL = 'id, asset_id, title, scheduled_date, completed_date, responsible_employee_id, asset:aset_assets(name, asset_code), responsible:aset_employees!aset_maintenances_responsible_employee_id_fkey(full_name)'
 
 /** Aturan sama dengan halaman Peminjaman (lib/loans.ts): terlambat = belum kembali & jatuh tempo sebelum hari ini. */
 export function useDashboardLoans() {
@@ -194,35 +199,45 @@ export function useDashboardLoans() {
       if (isDemoMode()) {
         const loans = ensureDemoData().loans
         const overdueList = loans.filter((l) => l.return_date === null && !!l.due_date && l.due_date < today).map((l) => ({
-          id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date,
-          asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name } : null,
+          id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date, return_date: l.return_date,
+          asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name, department: l.employee.department } : null,
         })) as OpsLoan[]
         const upcomingList = loans.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today)).slice(0, 5).map((l) => ({
-          id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date,
-          asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name } : null,
+          id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date, return_date: l.return_date,
+          asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name, department: l.employee.department } : null,
         })) as OpsLoan[]
+        const returnedList = loans.filter((l) => l.return_date !== null)
+          .sort((a, b) => (b.return_date ?? '').localeCompare(a.return_date ?? '')).slice(0, 4)
+          .map((l) => ({
+            id: l.id, asset_id: l.asset_id, loan_date: l.loan_date, due_date: l.due_date, return_date: l.return_date,
+            asset: l.asset, employee: l.employee ? { full_name: l.employee.full_name, department: l.employee.department } : null,
+          })) as OpsLoan[]
         return {
           onLoan: loans.filter((l) => l.return_date === null && (!l.due_date || l.due_date >= today)).length,
           overdue: overdueList.length,
           overdueList,
           upcomingList,
+          returnedList,
           overdueAssetIds: overdueList.map((l) => l.asset_id),
           truncated: false,
         }
       }
-      const [late, upcoming] = await Promise.all([
+      const [late, upcoming, returned] = await Promise.all([
         supabase.from('aset_loans').select(LOAN_SEL, { count: 'exact' }).is('return_date', null).lt('due_date', today).order('due_date', { ascending: true }).limit(LIST_CAP),
         supabase.from('aset_loans').select(LOAN_SEL, { count: 'exact' }).is('return_date', null).or(`due_date.is.null,due_date.gte.${today}`)
           .order('due_date', { ascending: true, nullsFirst: false }).range(0, 4),
+        supabase.from('aset_loans').select(LOAN_SEL).not('return_date', 'is', null).order('return_date', { ascending: false }).limit(4),
       ])
       if (late.error) throw late.error
       if (upcoming.error) throw upcoming.error
+      if (returned.error) throw returned.error
       const overdueList = (late.data ?? []) as unknown as OpsLoan[]
       return {
         onLoan: upcoming.count ?? 0,
         overdue: late.count ?? 0,
         overdueList,
         upcomingList: (upcoming.data ?? []) as unknown as OpsLoan[],
+        returnedList: (returned.data ?? []) as unknown as OpsLoan[],
         overdueAssetIds: overdueList.map((l) => l.asset_id),
         truncated: (late.count ?? 0) > overdueList.length,
       }
@@ -240,10 +255,17 @@ export function useDashboardMaintenance() {
         const items = ensureDemoData().maintenances
         const overdueList = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date < today).map((m) => ({
           id: m.id, asset_id: m.asset_id, title: m.title, scheduled_date: m.scheduled_date, asset: m.asset,
+          responsible: m.responsible_employee_id ? { full_name: ensureDemoData().employees.find((e) => e.id === m.responsible_employee_id)?.full_name ?? '' } : null,
         })) as OpsMaint[]
         const upcomingList = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today).slice(0, 5).map((m) => ({
           id: m.id, asset_id: m.asset_id, title: m.title, scheduled_date: m.scheduled_date, asset: m.asset,
+          responsible: m.responsible_employee_id ? { full_name: ensureDemoData().employees.find((e) => e.id === m.responsible_employee_id)?.full_name ?? '' } : null,
         })) as OpsMaint[]
+        const doneList = items.filter((m) => m.status === 'selesai')
+          .sort((a, b) => (b.completed_date ?? '').localeCompare(a.completed_date ?? '')).slice(0, 4).map((m) => ({
+            id: m.id, asset_id: m.asset_id, title: m.title, scheduled_date: m.scheduled_date, completed_date: m.completed_date, asset: m.asset,
+            responsible: m.responsible_employee_id ? { full_name: ensureDemoData().employees.find((e) => e.id === m.responsible_employee_id)?.full_name ?? '' } : null,
+          })) as OpsMaint[]
         const scheduledCount = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today).length
         return {
           scheduled: scheduledCount,
@@ -251,6 +273,7 @@ export function useDashboardMaintenance() {
           done: items.filter((m) => m.status === 'selesai').length,
           overdueList,
           upcomingList,
+          doneList,
           overdueAssetIds: overdueList.map((m) => m.asset_id),
           truncated: false,
         }
@@ -258,7 +281,7 @@ export function useDashboardMaintenance() {
       const [late, upcoming, done] = await Promise.all([
         supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'terjadwal').lt('scheduled_date', today).order('scheduled_date', { ascending: true }).limit(LIST_CAP),
         supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'terjadwal').gte('scheduled_date', today).order('scheduled_date', { ascending: true }).range(0, 4),
-        supabase.from('aset_maintenances').select('id', { count: 'exact', head: true }).eq('status', 'selesai'),
+        supabase.from('aset_maintenances').select(MAINT_SEL, { count: 'exact' }).eq('status', 'selesai').order('completed_date', { ascending: false, nullsFirst: false }).limit(4),
       ])
       if (late.error) throw late.error
       if (upcoming.error) throw upcoming.error
@@ -270,6 +293,7 @@ export function useDashboardMaintenance() {
         done: done.count ?? 0,
         overdueList,
         upcomingList: (upcoming.data ?? []) as unknown as OpsMaint[],
+        doneList: (done.data ?? []) as unknown as OpsMaint[],
         overdueAssetIds: overdueList.map((m) => m.asset_id),
         truncated: (late.count ?? 0) > overdueList.length,
       }

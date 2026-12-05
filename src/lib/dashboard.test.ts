@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { acquisitionInfo, attentionSummary, conditionBreakdown, describeActivity, isAvailable, isDamaged, isInventory, type DashAsset } from './dashboard.ts'
+import { acquisitionInfo, attentionSummary, conditionBreakdown, currentValueInfo, dashboardDateRange, describeActivity, isAvailable, isDamaged, isInventory, type DashAsset } from './dashboard.ts'
 
 const a = (id: string, o: Partial<DashAsset> = {}): DashAsset => ({ id, asset_class: 'valuable', status: 'aktif', condition: 'baik', acquisition_price: 0, currency: 'IDR', ...o })
 
@@ -74,6 +74,28 @@ describe('acquisitionInfo', () => {
     expect(r.counted).toBe(2)
     expect(r.missing).toBe(1)
     expect(r.foreign).toBe(1)
+  })
+})
+
+describe('currentValueInfo', () => {
+  it('menjumlah nilai IDR terkini tanpa mengganti nilai yang belum tersedia dengan harga perolehan', () => {
+    const r = currentValueInfo([
+      a('1', { acquisition_price: 2_000_000, current_value: 1_500_000 }),
+      a('2', { acquisition_price: 3_000_000, current_value: null }),
+      a('3', { current_value: 100, currency: 'USD' }),
+      a('4', { asset_class: 'cash', current_value: 9_000_000 }),
+      a('5', { current_value: 0 }),
+    ])
+    expect(r).toEqual({ total: 1_500_000, counted: 2, missing: 1, foreign: 1 })
+  })
+})
+
+describe('rentang tanggal dashboard', () => {
+  it('memakai 7 hari kalender termasuk hari ini', () => {
+    expect(dashboardDateRange('7', '2026-12-05', '', '')).toEqual({ from: '2026-11-29', to: '2026-12-05' })
+  })
+  it('mempertahankan rentang kustom untuk validasi di UI', () => {
+    expect(dashboardDateRange('custom', '2026-12-05', '2026-12-01', '2026-12-04')).toEqual({ from: '2026-12-01', to: '2026-12-04' })
   })
 })
 

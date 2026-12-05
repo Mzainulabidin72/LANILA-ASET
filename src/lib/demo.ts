@@ -18,7 +18,7 @@ export interface DemoAsset extends Asset {
 
 export interface DemoLoan extends Loan {
   asset: { asset_code: string; name: string } | null
-  employee: { full_name: string; position: string | null; phone: string | null } | null
+  employee: { full_name: string; department?: string | null; position: string | null; phone: string | null } | null
 }
 
 export interface DemoMaintenance extends Maintenance {
