@@ -21,9 +21,9 @@ describe('demo data foundation', () => {
     const employeeIds = new Set(state.employees.map((x) => x.id))
 
     for (const asset of state.assets) {
-      expect(categoryIds.has(asset.category_id as string)).toBe(true)
-      expect(locationIds.has(asset.location_id as string)).toBe(true)
-      expect(employeeIds.has(asset.responsible_employee_id as string)).toBe(true)
+      if (asset.category_id) expect(categoryIds.has(asset.category_id)).toBe(true)
+      if (asset.location_id) expect(locationIds.has(asset.location_id)).toBe(true)
+      if (asset.responsible_employee_id) expect(employeeIds.has(asset.responsible_employee_id)).toBe(true)
       expect(Number(asset.acquisition_price)).toBeGreaterThanOrEqual(0)
       expect(asset.acquisition_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     }
@@ -37,6 +37,26 @@ describe('demo data foundation', () => {
       expect(state.assets.some((a) => a.id === maintenance.asset_id)).toBe(true)
       expect(Number(maintenance.cost)).toBeGreaterThanOrEqual(0)
     }
+  })
+
+  it('includes the requested Indonesian asset mix in its first 40 named samples', () => {
+    const samples = createDemoState().assets.slice(0, 40)
+    const count = (assetClass: string) => samples.filter((asset) => asset.asset_class === assetClass).length
+    const categoryCount = (name: string) => samples.filter((asset) => asset.category?.name === name).length
+
+    expect(count('cash')).toBe(5)
+    expect(count('stock')).toBe(5)
+    expect(count('fund')).toBe(3)
+    expect(count('gold')).toBe(3)
+    expect(count('property')).toBe(2)
+    expect(count('vehicle')).toBe(5)
+    expect(categoryCount('Elektronik')).toBe(8)
+    expect(categoryCount('Furniture')).toBe(6)
+    expect(categoryCount('Peralatan Kantor')).toBe(3)
+    expect(samples.some((asset) => asset.name === 'Lenovo ThinkPad E14')).toBe(true)
+    expect(samples.some((asset) => asset.name === 'Toyota Avanza Operasional')).toBe(true)
+    expect(samples.filter((asset) => asset.asset_class === 'cash').every((asset) => asset.visibility === 'private')).toBe(true)
+    expect(samples.filter((asset) => ['vehicle', 'valuable'].includes(asset.asset_class)).every((asset) => asset.visibility === 'shared')).toBe(true)
   })
 
   it('contains 12 active loans, 3 overdue loans, 8 scheduled and 24 completed maintenance records', () => {

@@ -1,17 +1,32 @@
 import type { ReactNode } from 'react'
-import { Boxes, Coins, Scale, TrendingUp } from 'lucide-react'
+import { Archive, Boxes, CheckCircle2, Coins, HandCoins, Scale, TrendingUp, Wrench } from 'lucide-react'
 import Money from '@/components/ui/Money'
 import { Skeleton } from '@/components/ui/Skeleton'
 import type { PortfolioSummary } from '@/lib/wealth/calc'
 import { formatPercent } from '@/lib/wealth/format'
 
-interface Props { summary: PortfolioSummary; loading?: boolean }
+interface Props {
+  summary: PortfolioSummary
+  totalAssets: number
+  activeAssets: number
+  inactiveAssets: number
+  maintenanceAssets: number
+  borrowedAssets: number
+  loading?: boolean
+}
 
-function Card({ icon: Icon, label, children, note, loading }: { icon: typeof Boxes; label: string; children: ReactNode; note?: string; loading?: boolean }) {
+function Card({ icon: Icon, label, children, note, loading, tone = 'brand' }: { icon: typeof Boxes; label: string; children: ReactNode; note?: string; loading?: boolean; tone?: 'brand' | 'green' | 'amber' | 'violet' | 'slate' }) {
+  const tones = {
+    brand: 'bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300',
+    green: 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+    amber: 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+    violet: 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300',
+    slate: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  }
   return (
-    <div className="card p-4">
+    <div className="card min-w-0 p-4 transition-shadow hover:shadow-md motion-reduce:transition-none">
       <div className="mb-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-        <span className="rounded-lg bg-brand-50 p-1.5 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"><Icon size={16} /></span>
+        <span className={`rounded-lg p-1.5 ${tones[tone]}`}><Icon size={16} aria-hidden="true" /></span>
         {label}
       </div>
       {loading ? <Skeleton className="h-8 w-32" /> : <div className="truncate text-xl font-bold lg:text-2xl">{children}</div>}
@@ -20,7 +35,7 @@ function Card({ icon: Icon, label, children, note, loading }: { icon: typeof Box
   )
 }
 
-export default function SummaryCards({ summary: s, loading }: Props) {
+export default function SummaryCards({ summary: s, loading, totalAssets, activeAssets, inactiveAssets, maintenanceAssets, borrowedAssets }: Props) {
   const gainTone = s.gainAssetCount === 0 ? '' : s.gainIdr >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
   const valueNote = [
     s.estimatedCount > 0 ? `${s.estimatedCount} aset masih perkiraan dari harga perolehan.` : '',
@@ -28,7 +43,7 @@ export default function SummaryCards({ summary: s, loading }: Props) {
   ].filter(Boolean).join(' ')
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <Card icon={Coins} label="Total Nilai Aset" loading={loading} note={valueNote || 'Perkiraan nilai seluruh aset aktif (IDR).'}>
         <Money value={s.totalValueIdr} />
       </Card>
@@ -47,8 +62,20 @@ export default function SummaryCards({ summary: s, loading }: Props) {
           </span>
         ) : '—'}
       </Card>
-      <Card icon={Boxes} label="Jumlah Aset" loading={loading} note="Tidak termasuk aset yang diarsipkan.">
-        {s.count}
+      <Card icon={Boxes} label="Total Aset" loading={loading} note="Termasuk aset yang diarsipkan.">
+        {loading ? null : totalAssets}
+      </Card>
+      <Card icon={CheckCircle2} label="Aset Aktif" loading={loading} tone="green" note="Status aktif dan siap digunakan.">
+        {activeAssets}
+      </Card>
+      <Card icon={Archive} label="Aset Tidak Aktif" loading={loading} tone="slate" note="Aset yang telah diarsipkan.">
+        {inactiveAssets}
+      </Card>
+      <Card icon={Wrench} label="Dalam Perawatan" loading={loading} tone="amber" note="Aset dengan status perawatan.">
+        {maintenanceAssets}
+      </Card>
+      <Card icon={HandCoins} label="Sedang Dipinjam" loading={loading} tone="violet" note="Aset yang sedang dipinjamkan.">
+        {borrowedAssets}
       </Card>
     </div>
   )

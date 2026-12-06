@@ -1,7 +1,7 @@
 import type { Asset, AssetCondition, Employee, Location, Loan, Maintenance } from '@/types/database'
 
 export const DEMO_MODE_KEY = 'lanila.demoMode'
-export const DEMO_DATA_KEY = 'lanila.demoData.v1'
+export const DEMO_DATA_KEY = 'lanila.demoData.v2'
 
 export interface DemoCategory {
   id: string
@@ -26,7 +26,7 @@ export interface DemoMaintenance extends Maintenance {
 }
 
 export interface DemoState {
-  version: 1
+  version: 2
   generatedAt: string
   categories: DemoCategory[]
   locations: Location[]
@@ -34,6 +34,21 @@ export interface DemoState {
   assets: DemoAsset[]
   loans: DemoLoan[]
   maintenances: DemoMaintenance[]
+}
+
+interface DemoAssetSpec {
+  name: string
+  brand: string | null
+  model: string | null
+  cls: Asset['asset_class']
+  cat: number | null
+  price: number
+  value?: number
+  institution?: string
+  symbol?: string
+  quantity?: number
+  unitPrice?: number
+  extra?: Record<string, string>
 }
 
 export function isDemoMode(): boolean {
@@ -106,83 +121,119 @@ export function createDemoState(): DemoState {
     created_at: created,
   })) as Employee[]
 
-  const sampleNames = [
-    ['Lenovo ThinkPad E14', 'Lenovo', 'E14'], ['Dell Latitude 5440', 'Dell', 'Latitude 5440'],
-    ['Epson L3210 Printer', 'Epson', 'L3210'], ['Epson EB-X06 Projector', 'Epson', 'EB-X06'],
-    ['LG 24-inch Monitor', 'LG', '24MK430'], ['Daikin 1 PK Air Conditioner', 'Daikin', 'FTC25NV14'],
-    ['Canon EOS Camera', 'Canon', 'EOS 1500D'], ['Toyota Avanza Operational Vehicle', 'Toyota', 'Avanza G'],
-    ['APC 1200VA UPS', 'APC', 'BX1200MI'], ['Office Meeting Table', 'Olympic', 'Meeting 240'],
-  ]
-  const assetNames = [...sampleNames]
-  for (let i = 10; i < 128; i++) {
-    const category = i % 7
+  const sampleAssets: DemoAssetSpec[] = [
+    { name: 'Lenovo ThinkPad E14', brand: 'Lenovo', model: 'E14 Gen 5', cls: 'valuable', cat: 0, price: 14500000 },
+    { name: 'HP ProBook 440', brand: 'HP', model: '440 G10', cls: 'valuable', cat: 0, price: 15800000 },
+    { name: 'Epson Projector', brand: 'Epson', model: 'EB-X06', cls: 'valuable', cat: 0, price: 8200000 },
+    { name: 'Canon Printer', brand: 'Canon', model: 'imageCLASS LBP6030w', cls: 'valuable', cat: 0, price: 2450000 },
+    { name: 'Samsung Monitor', brand: 'Samsung', model: 'S24R350', cls: 'valuable', cat: 0, price: 2350000 },
+    { name: 'Dell Latitude 5440', brand: 'Dell', model: 'Latitude 5440', cls: 'valuable', cat: 0, price: 18900000 },
+    { name: 'ASUS ExpertBook B1', brand: 'ASUS', model: 'B1402CBA', cls: 'valuable', cat: 0, price: 11200000 },
+    { name: 'APC Back-UPS 1200VA', brand: 'APC', model: 'BX1200MI', cls: 'valuable', cat: 0, price: 3150000 },
+    { name: 'Meja Kerja Staf', brand: 'Olympic', model: 'MT 120', cls: 'valuable', cat: 1, price: 1850000 },
+    { name: 'Kursi Ergonomis', brand: 'Ergotec', model: 'ET-09', cls: 'valuable', cat: 1, price: 2850000 },
+    { name: 'Filing Cabinet 4 Laci', brand: 'Brother', model: 'FC-04', cls: 'valuable', cat: 1, price: 2350000 },
+    { name: 'Meja Rapat 8 Orang', brand: 'Chitose', model: 'Meeting 240', cls: 'valuable', cat: 1, price: 6500000 },
+    { name: 'Kursi Rapat', brand: 'Chitose', model: 'Futura', cls: 'valuable', cat: 1, price: 980000 },
+    { name: 'Lemari Arsip', brand: 'Uno', model: 'Classic 2 Pintu', cls: 'valuable', cat: 1, price: 3200000 },
+    { name: 'Toyota Avanza Operasional', brand: 'Toyota', model: 'Avanza G 2022', cls: 'vehicle', cat: 2, price: 245000000 },
+    { name: 'Honda Vario Operasional', brand: 'Honda', model: 'Vario 160 2023', cls: 'vehicle', cat: 2, price: 27500000 },
+    { name: 'Mitsubishi Xpander', brand: 'Mitsubishi', model: 'Xpander GLS 2021', cls: 'vehicle', cat: 2, price: 218000000 },
+    { name: 'Motor Operasional Bandung', brand: 'Yamaha', model: 'NMAX 2022', cls: 'vehicle', cat: 2, price: 31500000 },
+    { name: 'Suzuki Carry Pickup', brand: 'Suzuki', model: 'Carry 2020', cls: 'vehicle', cat: 2, price: 148000000 },
+    { name: 'Tabungan Operasional BCA', brand: null, model: null, cls: 'cash', cat: null, price: 0, value: 185000000, institution: 'BCA', extra: { account_type: 'Tabungan' } },
+    { name: 'Rekening Payroll BRI', brand: null, model: null, cls: 'cash', cat: null, price: 0, value: 92500000, institution: 'BRI', extra: { account_type: 'Giro' } },
+    { name: 'Rekening Bisnis Mandiri', brand: null, model: null, cls: 'cash', cat: null, price: 0, value: 132000000, institution: 'Bank Mandiri', extra: { account_type: 'Giro' } },
+    { name: 'Kas Kecil Kantor', brand: null, model: null, cls: 'cash', cat: null, price: 0, value: 12500000, institution: 'Kas Kantor', extra: { account_type: 'Uang tunai' } },
+    { name: 'Saldo Operasional BNI', brand: null, model: null, cls: 'cash', cat: null, price: 0, value: 78000000, institution: 'BNI', extra: { account_type: 'Tabungan' } },
+    { name: 'Portofolio Saham Indonesia', brand: null, model: null, cls: 'stock', cat: null, price: 26500000, value: 29400000, institution: 'Stockbit', symbol: 'IDX', quantity: 150, unitPrice: 196000 },
+    { name: 'Saham BCA', brand: null, model: null, cls: 'stock', cat: null, price: 18200000, value: 20100000, institution: 'Ajaib', symbol: 'BBCA', quantity: 100, unitPrice: 201000 },
+    { name: 'Saham Telkom Indonesia', brand: null, model: null, cls: 'stock', cat: null, price: 10800000, value: 9750000, institution: 'Stockbit', symbol: 'TLKM', quantity: 500, unitPrice: 19500 },
+    { name: 'Saham Bank Mandiri', brand: null, model: null, cls: 'stock', cat: null, price: 16400000, value: 17100000, institution: 'Ajaib', symbol: 'BMRI', quantity: 200, unitPrice: 85500 },
+    { name: 'Saham Aneka Tambang', brand: null, model: null, cls: 'stock', cat: null, price: 7200000, value: 8100000, institution: 'Stockbit', symbol: 'ANTM', quantity: 300, unitPrice: 27000 },
+    { name: 'Reksa Dana Pasar Uang', brand: null, model: null, cls: 'fund', cat: null, price: 25000000, value: 26300000, institution: 'Bareksa', quantity: 25000, unitPrice: 1052 },
+    { name: 'Reksa Dana Pendapatan Tetap', brand: null, model: null, cls: 'fund', cat: null, price: 35000000, value: 36400000, institution: 'Bibit', quantity: 35000, unitPrice: 1040 },
+    { name: 'Portofolio Obligasi Pemerintah', brand: null, model: null, cls: 'fund', cat: null, price: 50000000, value: 52500000, institution: 'BRI Danareksa', quantity: 1, unitPrice: 52500000 },
+    { name: 'Emas Antam 25 Gram', brand: 'Antam', model: 'Logam Mulia', cls: 'gold', cat: null, price: 26500000, value: 28750000, institution: 'Pegadaian', quantity: 25, unitPrice: 1150000 },
+    { name: 'Tabungan Emas Pegadaian', brand: null, model: null, cls: 'gold', cat: null, price: 8500000, value: 9100000, institution: 'Pegadaian', quantity: 8, unitPrice: 1137500 },
+    { name: 'Emas UBS 10 Gram', brand: 'UBS', model: 'Gold Bar', cls: 'gold', cat: null, price: 10900000, value: 11800000, institution: 'Toko Emas Semar', quantity: 10, unitPrice: 1180000 },
+    { name: 'Rumah Dinas Bandung', brand: null, model: null, cls: 'property', cat: null, price: 875000000, value: 1025000000, extra: { location_text: 'Jl. Asia Afrika, Bandung', ownership: 'PT Lanila Aset' } },
+    { name: 'Tanah Operasional Bekasi', brand: null, model: null, cls: 'property', cat: null, price: 650000000, value: 720000000, extra: { location_text: 'Kawasan Industri Jababeka, Bekasi', ownership: 'PT Lanila Aset' } },
+    { name: 'Server Rack Kantor', brand: 'Dell', model: 'PowerEdge R350', cls: 'valuable', cat: 3, price: 38500000 },
+    { name: 'Mesin Penghancur Dokumen', brand: 'Fellowes', model: 'Powershred 99Ci', cls: 'valuable', cat: 3, price: 6400000 },
+    { name: 'Scanner Dokumen A3', brand: 'Fujitsu', model: 'fi-7480', cls: 'valuable', cat: 3, price: 48500000 },
+  ] as const
+  const assetSpecs: DemoAssetSpec[] = [...sampleAssets]
+  for (let i = assetSpecs.length; i < 128; i++) {
+    const categoryIndex = [0, 1, 3][i % 3]
     const variants = [
-      ['Laptop Lenovo', 'Lenovo', `V14-${i}`], ['Laptop Dell', 'Dell', `Inspiron ${i}`],
-      ['Printer LaserJet', 'HP', `LaserJet ${i}`], ['Proyektor Kantor', 'Epson', `X${i}`],
-      ['Monitor Kantor', 'Samsung', `LS24-${i}`], ['AC Split 1 PK', 'Daikin', `FTC-${i}`],
-      ['Kursi Kerja', 'Chitose', `CK-${i}`], ['Meja Kerja', 'Olympic', `MK-${i}`],
+      ['Laptop Lenovo ThinkBook', 'Lenovo', `ThinkBook ${14 + i % 3}`],
+      ['Kursi Kerja Staf', 'Chitose', `CK-${i}`],
+      ['Printer LaserJet Kantor', 'HP', `LaserJet ${i}`],
     ]
-    assetNames.push(variants[category])
+    const item = variants[i % variants.length]
+    assetSpecs.push({ name: item[0], brand: item[1], model: item[2], cls: 'valuable', cat: categoryIndex, price: 3200000 + (i % 12) * 650000 })
   }
 
-  const assets: DemoAsset[] = assetNames.map((item, i) => {
+  const assets: DemoAsset[] = assetSpecs.map((item, i) => {
     const n = i + 1
-    const categoryIndex = i < 10 ? i % 7 : i % 7
-    const category = categories[categoryIndex]
+    const category = item.cat === null ? null : categories[item.cat]
     const location = locations[i % locations.length]
     const employee = employees[i % employees.length]
-    const condition: AssetCondition = i < 105 ? 'baik' : i < 120 ? 'rusak_ringan' : i < 126 ? 'rusak_berat' : 'hilang'
-    const status = i >= 126 ? 'dihapus' : i < 12 ? 'dipinjam' : i >= 40 && i < 48 ? 'perawatan' : 'aktif'
+    const condition: AssetCondition = i >= 126 ? 'hilang' : i >= 120 ? 'rusak_berat' : i >= 105 || i % 17 === 8 ? 'rusak_ringan' : 'baik'
+    const status = i >= 126 ? 'dihapus' : i < 12 ? 'dipinjam' : i >= 12 && i < 19 || i === 37 ? 'perawatan' : 'aktif'
     const acquisition = addDays(now, -(365 + (i * 29) % 1460))
-    const acquisitionPrice = i % 7 === 2 ? 220000000 : i % 7 === 5 ? 8500000 : 1800000 + (i % 18) * 850000
-    const currentValue = Math.round(acquisitionPrice * (0.62 + (i % 30) / 100))
-    const assetClass = i % 7 === 2 ? 'vehicle' : i % 7 === 6 ? 'valuable' : i % 7 === 5 ? 'property' : 'valuable'
+    const acquisitionPrice = item.price
+    const currentValue = item.value ?? Math.round(acquisitionPrice * (0.62 + (i % 30) / 100))
+    const assetClass = item.cls
+    const physical = ['property', 'vehicle', 'valuable', 'other'].includes(assetClass)
+    const isUnitValued = ['stock', 'fund', 'gold'].includes(assetClass)
     return {
       id: id('asset', n),
       asset_code: `LAN-${String(n).padStart(4, '0')}`,
-      name: item[0],
-      category_id: category.id,
-      brand: item[1],
-      model: item[2],
-      serial_number: `SN-LAN-${2024}${String(n).padStart(4, '0')}`,
+      name: item.name,
+      category_id: category?.id ?? null,
+      brand: item.brand,
+      model: item.model,
+      serial_number: physical ? `SN-LAN-${2024}${String(n).padStart(4, '0')}` : null,
       acquisition_date: iso(acquisition),
       acquisition_price: acquisitionPrice,
-      location_id: location.id,
-      responsible_employee_id: employee.id,
+      location_id: physical ? location.id : null,
+      responsible_employee_id: physical ? employee.id : null,
       condition,
       status,
       photo_path: null,
-      notes: `Aset ${item[0]} digunakan untuk mendukung operasional ${departmentNames[i % departmentNames.length]}.`,
+      notes: `Aset ${item.name} digunakan untuk mendukung operasional ${departmentNames[i % departmentNames.length]}.`,
       created_by: 'demo-admin',
       created_at: iso(acquisition),
       updated_at: iso(now),
-      asset_class: assetClass,
-      visibility: 'shared',
-      owner_id: null,
+      asset_class: assetClass as Asset['asset_class'],
+      visibility: physical ? 'shared' : 'private',
+      owner_id: physical ? null : 'demo-owner',
       currency: 'IDR',
-      institution: null,
-      symbol: null,
-      account_last4: null,
-      quantity: 1,
+      institution: item.institution ?? null,
+      symbol: item.symbol ?? null,
+      account_last4: assetClass === 'cash' ? String(1000 + n).slice(-4) : null,
+      quantity: assetClass === 'cash' ? null : item.quantity ?? (isUnitValued ? 1 : physical ? 1 : null),
       fees: 0,
-      current_unit_price: null,
-      current_value: currentValue,
+      current_unit_price: item.unitPrice ?? null,
+      current_value: assetClass === 'cash' || !isUnitValued ? currentValue : null,
       fx_rate: 1,
       valuation_source: 'manual',
       valued_at: iso(now),
       valuation_note: 'Estimasi nilai demo',
-      interest_rate: null,
+      interest_rate: assetClass === 'fund' && item.name.includes('Obligasi') ? 6.5 : null,
       maturity_date: null,
-      extra: { demo: true },
-      category: { name: category.name },
-      location: { name: location.name },
-      employee: { full_name: employee.full_name },
+      extra: { ...(item.extra ?? {}), demo: true },
+      category: category ? { name: category.name } : null,
+      location: physical ? { name: location.name } : null,
+      employee: physical ? { full_name: employee.full_name } : null,
     }
   })
 
   const loans: DemoLoan[] = []
   for (let i = 0; i < 25; i++) {
-    const asset = assets[i % 40]
+    const asset = assets[i % 19]
     const employee = employees[(i * 3) % employees.length]
     let loanDate: Date
     let dueDate: Date
@@ -216,8 +267,9 @@ export function createDemoState(): DemoState {
   }
 
   const maintenances: DemoMaintenance[] = []
+  const maintenanceAssets = [assets[12], assets[13], assets[14], assets[15], assets[16], assets[17], assets[18], assets[37]]
   for (let i = 0; i < 32; i++) {
-    const asset = i < 8 ? assets[40 + i] : assets[48 + ((i - 8) * 3) % 78]
+    const asset = i < 8 ? maintenanceAssets[i] : assets[40 + ((i - 8) * 3) % 88]
     if (i < 8) {
       const scheduled = i < 2 ? addDays(now, -(i + 3)) : addDays(now, i * 4 + 2)
       maintenances.push({
@@ -257,7 +309,7 @@ export function createDemoState(): DemoState {
     }
   }
 
-  return { version: 1, generatedAt: iso(now), categories, locations, employees, assets, loans, maintenances }
+  return { version: 2, generatedAt: iso(now), categories, locations, employees, assets, loans, maintenances }
 }
 
 export function ensureDemoData(): DemoState {
@@ -266,7 +318,7 @@ export function ensureDemoData(): DemoState {
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as DemoState
-      if (parsed.version === 1 && parsed.assets?.length >= 128) return parsed
+      if (parsed.version === 2 && parsed.assets?.length >= 128) return parsed
     } catch {
       // Data rusak akan diganti oleh dataset baru.
     }
@@ -416,17 +468,22 @@ export function saveDemoAsset(input: { id: string; row: Record<string, unknown>;
   const employee = state.employees.find((e) => e.id === input.row.responsible_employee_id)
   if (existing) {
     Object.assign(existing, input.row)
-    existing.category = category ? { name: category.name } : existing.category
-    existing.location = location ? { name: location.name } : existing.location
-    existing.employee = employee ? { full_name: employee.full_name } : existing.employee
+    existing.category = category ? { name: category.name } : null
+    existing.location = location ? { name: location.name } : null
+    existing.employee = employee ? { full_name: employee.full_name } : null
     existing.updated_at = iso(new Date())
   } else {
     const acquisitionPrice = Number(input.row.acquisition_price ?? 0)
+    const assetClass = String(input.row.asset_class ?? 'valuable') as Asset['asset_class']
+    const visibility = input.row.visibility === 'private' ? 'private' : 'shared'
+    const currency = String(input.row.currency ?? 'IDR')
+    const currentValue = input.row.current_value === null || input.row.current_value === undefined ? null : Number(input.row.current_value)
+    const currentUnitPrice = input.row.current_unit_price === null || input.row.current_unit_price === undefined ? null : Number(input.row.current_unit_price)
     state.assets.unshift({
       id: input.id,
       asset_code: String(input.row.asset_code ?? `LAN-${state.assets.length + 1}`),
       name: String(input.row.name ?? 'Aset Baru'),
-      category_id: String(input.row.category_id ?? category?.id ?? ''),
+      category_id: input.row.category_id ? String(input.row.category_id) : category?.id ?? null,
       brand: input.row.brand ? String(input.row.brand) : null,
       model: input.row.model ? String(input.row.model) : null,
       serial_number: input.row.serial_number ? String(input.row.serial_number) : null,
@@ -441,24 +498,24 @@ export function saveDemoAsset(input: { id: string; row: Record<string, unknown>;
       created_by: 'demo-admin',
       created_at: iso(new Date()),
       updated_at: iso(new Date()),
-      asset_class: 'valuable',
-      visibility: 'shared',
-      owner_id: null,
-      currency: 'IDR',
-      institution: null,
-      symbol: null,
-      account_last4: null,
-      quantity: 1,
-      fees: 0,
-      current_unit_price: null,
-      current_value: acquisitionPrice,
-      fx_rate: 1,
+      asset_class: assetClass,
+      visibility,
+      owner_id: input.row.owner_id ? String(input.row.owner_id) : visibility === 'private' ? 'demo-owner' : null,
+      currency,
+      institution: input.row.institution ? String(input.row.institution) : null,
+      symbol: input.row.symbol ? String(input.row.symbol) : null,
+      account_last4: input.row.account_last4 ? String(input.row.account_last4) : null,
+      quantity: input.row.quantity === null || input.row.quantity === undefined ? null : Number(input.row.quantity),
+      fees: input.row.fees === null || input.row.fees === undefined ? null : Number(input.row.fees),
+      current_unit_price: currentUnitPrice,
+      current_value: currentValue,
+      fx_rate: input.row.fx_rate === null || input.row.fx_rate === undefined ? null : Number(input.row.fx_rate),
       valuation_source: 'manual',
-      valued_at: iso(new Date()),
-      valuation_note: null,
-      interest_rate: null,
-      maturity_date: null,
-      extra: { demo: true },
+      valued_at: input.row.valued_at ? String(input.row.valued_at) : iso(new Date()),
+      valuation_note: input.row.valuation_note ? String(input.row.valuation_note) : null,
+      interest_rate: input.row.interest_rate === null || input.row.interest_rate === undefined ? null : Number(input.row.interest_rate),
+      maturity_date: input.row.maturity_date ? String(input.row.maturity_date) : null,
+      extra: { ...((input.row.extra as Record<string, unknown> | undefined) ?? {}), demo: true },
       category: category ? { name: category.name } : null,
       location: location ? { name: location.name } : null,
       employee: employee ? { full_name: employee.full_name } : null,

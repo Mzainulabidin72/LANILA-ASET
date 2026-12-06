@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { PackageOpen, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import { PackageOpen, Plus, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useDemo } from '@/contexts/DemoContext'
 import { usePortfolio } from '@/hooks/useWealth'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { computeValuation, isArchived, summarize } from '@/lib/wealth/calc'
@@ -16,6 +17,8 @@ import Pagination from '@/components/ui/Pagination'
 import EmptyState from '@/components/ui/EmptyState'
 import ErrorMessage from '@/components/ui/ErrorMessage'
 import { Skeleton } from '@/components/ui/Skeleton'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/Toast'
 
 const PAGE_SIZE = 20
 type SortKey = 'value_desc' | 'value_asc' | 'name' | 'newest' | 'gain'
@@ -43,13 +46,19 @@ function compare(sort: SortKey) {
 
 export default function AssetsPage() {
   const { profile } = useAuth()
+  const { demoMode, resetDemoData } = useDemo()
+  const toast = useToast()
   const [params, setParams] = useSearchParams()
   const [showFilters, setShowFilters] = useState(false)
+  const [confirmDemoReset, setConfirmDemoReset] = useState(false)
   const portfolio = usePortfolio()
 
   const cls = (ASSET_CLASSES as readonly string[]).includes(params.get('cls') ?? '') ? (params.get('cls') as AssetClass) : ''
   const inst = params.get('inst') ?? ''
   const cur = params.get('cur') ?? ''
+  const loc = params.get('loc') ?? ''
+  const custodian = params.get('custodian') ?? ''
+  const visibility = params.get('visibility') ?? ''
   const archived = params.get('status') === 'archived'
   const sortParam = params.get('sort') as SortKey | null
   const sort: SortKey = sortParam && sortParam in SORTS ? sortParam : 'value_desc'
@@ -86,8 +95,14 @@ export default function AssetsPage() {
     return c
   }, [rows])
   const activeTotal = rows.filter((r) => !isArchived(r.a.status)).length
+  const activeAssets = rows.filter((r) => r.a.status === 'aktif').length
+  const inactiveAssets = rows.filter((r) => isArchived(r.a.status)).length
+  const maintenanceAssets = rows.filter((r) => r.a.status === 'perawatan').length
+  const borrowedAssets = rows.filter((r) => r.a.status === 'dipinjam').length
 
   const institutions = useMemo(() => [...new Set(rows.map((r) => r.a.institution).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'id')), [rows])
+  const locations = useMemo(() => [...new Set(rows.map((r) => r.a.location?.name ?? (typeof r.a.extra?.location_text === 'string' ? r.a.extra.location_text : '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id')), [rows])
+  const custodians = useMemo(() => [...new Set(rows.map((r) => r.a.employee?.full_name).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'id')), [rows])
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -96,21 +111,24 @@ export default function AssetsPage() {
       .filter((r) => !cls || r.a.asset_class === cls)
       .filter((r) => !inst || r.a.institution === inst)
       .filter((r) => !cur || r.a.currency === cur)
+      .filter((r) => !loc || (r.a.location?.name ?? (typeof r.a.extra?.location_text === 'string' ? r.a.extra.location_text : '')) === loc)
+      .filter((r) => !custodian || r.a.employee?.full_name === custodian)
+      .filter((r) => !visibility || r.a.visibility === visibility)
       .filter((r) => !inventoryOnly || isPhysical(r.a.asset_class))
       .filter((r) => !availOnly || isAvailable(r.a))
       .filter((r) => !cond || r.a.condition === cond)
       .filter((r) => !st || r.a.status === st)
       .filter((r) => {
         if (!term) return true
-        const hay = [r.a.name, r.a.symbol, r.a.institution, r.a.asset_code, r.a.serial_number, r.a.account_last4, r.a.category?.name, CLASS_LABEL[r.a.asset_class]]
+        const hay = [r.a.name, r.a.symbol, r.a.institution, r.a.asset_code, r.a.serial_number, r.a.account_last4, r.a.category?.name, r.a.location?.name, r.a.employee?.full_name, r.a.extra?.location_text, r.a.extra?.ownership, CLASS_LABEL[r.a.asset_class]]
           .filter(Boolean).join(' ').toLowerCase()
         return hay.includes(term)
       })
       .sort(compare(sort))
-  }, [rows, q, cls, inst, cur, archived, sort, inventoryOnly, availOnly, cond, st])
+  }, [rows, q, cls, inst, cur, loc, custodian, visibility, archived, sort, inventoryOnly, availOnly, cond, st])
 
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-  const activeFilters = [inst, cur, archived ? '1' : '', inventoryOnly ? '1' : '', availOnly ? '1' : '', cond, st].filter(Boolean).length
+  const activeFilters = [inst, cur, loc, custodian, visibility, archived ? '1' : '', inventoryOnly ? '1' : '', availOnly ? '1' : '', cond, st].filter(Boolean).length
   const hasAny = activeFilters > 0 || !!q || !!cls
   const reset = () => { setSearchInput(''); setParams({}, { replace: true }) }
 
@@ -120,14 +138,24 @@ export default function AssetsPage() {
         <div>
           <h1 className="text-2xl font-bold">Aset Saya</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">Kelola seluruh aset dan portofolio kekayaan Anda.</p>
+          {demoMode && <span className="mt-2 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">DEMO MODE · DATA TERPISAH</span>}
         </div>
         <div className="flex items-center gap-2">
           <PrivacyToggle />
+          {demoMode && <button type="button" className="btn-secondary" onClick={() => setConfirmDemoReset(true)}><RotateCcw size={16} /> Reset Demo</button>}
           {profile && <Link to="/assets/new" className="btn-primary"><Plus size={18} /> Tambah Aset</Link>}
         </div>
       </div>
 
-      <SummaryCards summary={summary} loading={portfolio.isLoading} />
+      <SummaryCards
+        summary={summary}
+        totalAssets={rows.length}
+        activeAssets={activeAssets}
+        inactiveAssets={inactiveAssets}
+        maintenanceAssets={maintenanceAssets}
+        borrowedAssets={borrowedAssets}
+        loading={portfolio.isLoading}
+      />
 
       <CategoryChips value={cls} counts={counts} total={activeTotal} onChange={(v) => update('cls', v)} />
 
@@ -142,7 +170,7 @@ export default function AssetsPage() {
             {activeFilters > 0 && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-[11px] text-white">{activeFilters}</span>}
           </button>
         </div>
-        <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-2 lg:grid lg:grid-cols-6`}>
+        <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-2 lg:grid lg:grid-cols-4 xl:grid-cols-5`}>
           <select className="input" value={inst} onChange={(e) => update('inst', e.target.value)} aria-label="Filter institusi">
             <option value="">Semua institusi</option>
             {institutions.map((i) => <option key={i} value={i}>{i}</option>)}
@@ -150,6 +178,19 @@ export default function AssetsPage() {
           <select className="input" value={cur} onChange={(e) => update('cur', e.target.value)} aria-label="Filter mata uang">
             <option value="">Semua mata uang</option>
             {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select className="input" value={loc} onChange={(e) => update('loc', e.target.value)} aria-label="Filter lokasi">
+            <option value="">Semua lokasi</option>
+            {locations.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+          <select className="input" value={custodian} onChange={(e) => update('custodian', e.target.value)} aria-label="Filter penanggung jawab">
+            <option value="">Semua penanggung jawab</option>
+            {custodians.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <select className="input" value={visibility} onChange={(e) => update('visibility', e.target.value)} aria-label="Filter kepemilikan">
+            <option value="">Semua kepemilikan</option>
+            <option value="private">Pribadi</option>
+            <option value="shared">Bersama</option>
           </select>
           <select className="input" value={cond} onChange={(e) => update('cond', e.target.value)} aria-label="Filter kondisi">
             <option value="">Semua kondisi</option>
@@ -198,6 +239,18 @@ export default function AssetsPage() {
           <div className="mt-4"><Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onChange={(p) => update('page', p === 1 ? '' : String(p))} /></div>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmDemoReset}
+        title="Regenerasi data demo?"
+        message="Hanya data demo yang tersimpan di browser ini yang akan diganti. Data aset Supabase Anda tidak akan diubah."
+        confirmLabel="Regenerasi demo"
+        onConfirm={() => {
+          resetDemoData()
+          setConfirmDemoReset(false)
+          toast.success('Data demo berhasil diregenerasi.')
+        }}
+        onClose={() => setConfirmDemoReset(false)}
+      />
     </div>
   )
 }

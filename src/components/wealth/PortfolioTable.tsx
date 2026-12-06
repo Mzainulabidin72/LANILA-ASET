@@ -7,6 +7,7 @@ import type { AssetWithRefs } from '@/hooks/useAssets'
 import { averagePrice, maskLast4, type AssetValuation } from '@/lib/wealth/calc'
 import { formatDate } from '@/lib/format'
 import { formatQuantity } from '@/lib/wealth/format'
+import { STATUS_LABEL } from '@/types/database'
 import { CLASS_SHORT, isPhysical, type AssetClass } from '@/types/wealth'
 import { CLASS_ICON } from './classMeta'
 import { GainCell, UpdatedCell, ValueCell } from './ValueParts'
@@ -26,7 +27,7 @@ const avgOf = (a: AssetWithRefs) => averagePrice(Number(a.acquisition_price), a.
 const assetCell = (r: PortfolioRow): ReactNode => {
   const a = r.a
   const Icon = CLASS_ICON[a.asset_class]
-  const sub = a.symbol || (a.asset_class === 'cash' && a.account_last4 ? maskLast4(a.account_last4) : '') || a.asset_code
+  const detail = a.symbol || (a.asset_class === 'cash' && a.account_last4 ? maskLast4(a.account_last4) : '')
   return (
     <div className="flex items-center gap-3">
       {isPhysical(a.asset_class) && a.photo_path
@@ -34,7 +35,7 @@ const assetCell = (r: PortfolioRow): ReactNode => {
         : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"><Icon size={18} aria-hidden="true" /></span>}
       <div className="min-w-0">
         <Link to={`/assets/${a.id}`} className="block truncate font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>{a.name}</Link>
-        <p className={`truncate ${muted}`}>{sub}</p>
+        <p className={`truncate ${muted}`}>{a.asset_code}{detail ? ` · ${detail}` : ''}</p>
       </div>
     </div>
   )
@@ -59,23 +60,25 @@ const cols = {
   acqDate: { key: 'acq', header: 'Tgl Perolehan', cell: (r) => (r.a.acquisition_date ? formatDate(r.a.acquisition_date) : dash) } as Col,
   condition: { key: 'cond', header: 'Kondisi', cell: (r) => <ConditionBadge value={r.a.condition} /> } as Col,
   location: { key: 'loc', header: 'Lokasi', cell: (r) => r.a.location?.name ?? (r.a.extra?.location_text as string) ?? dash } as Col,
+  status: { key: 'status', header: 'Status', cell: (r) => <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${r.a.status === 'aktif' ? 'bg-green-50 text-green-800 dark:bg-green-900/30 dark:text-green-300' : r.a.status === 'dipinjam' ? 'bg-violet-50 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300' : r.a.status === 'perawatan' ? 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>{STATUS_LABEL[r.a.status]}</span> } as Col,
+  action: { key: 'action', header: 'Aksi', cell: (r) => <Link to={`/assets/${r.a.id}`} onClick={(event) => event.stopPropagation()} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">Detail</Link> } as Col,
   updated: { key: 'upd', header: 'Diperbarui', cell: (r) => <UpdatedCell cls={r.a.asset_class} valuedAt={r.a.valued_at} updatedAt={r.a.updated_at} /> } as Col,
 }
 
 /** Kolom menyesuaikan kategori yang dipilih. */
 export function columnsFor(cls: '' | AssetClass): Col[] {
   switch (cls) {
-    case 'cash': return [cols.asset, cols.institution, cols.accountType, cols.currency, cols.balance, cols.updated]
+    case 'cash': return [cols.asset, cols.category, cols.institution, cols.acqDate, cols.balance, cols.condition, cols.location, cols.status, cols.action]
     case 'stock':
     case 'crypto':
     case 'gold':
-    case 'fund': return [cols.asset, cols.institution, cols.qty, cols.avg, cols.latest, cols.value, cols.gain, cols.updated]
-    case 'deposit': return [cols.asset, cols.institution, cols.principal, cols.interest, cols.maturity, cols.value, cols.updated]
+    case 'fund': return [cols.asset, cols.category, cols.institution, cols.qty, cols.avg, cols.latest, cols.value, cols.acqDate, cols.condition, cols.location, cols.status, cols.action]
+    case 'deposit': return [cols.asset, cols.category, cols.institution, cols.principal, cols.interest, cols.maturity, cols.value, cols.acqDate, cols.condition, cols.location, cols.status, cols.action]
     case 'property':
     case 'vehicle':
     case 'valuable':
-    case 'other': return [cols.asset, cols.category, cols.acqDate, cols.cost, cols.value, cols.condition, cols.location]
-    default: return [cols.asset, cols.category, cols.institution, cols.qty, cols.value, cols.cost, cols.gain, cols.updated]
+    case 'other': return [cols.asset, cols.category, cols.acqDate, cols.cost, cols.value, cols.condition, cols.location, cols.status, cols.action]
+    default: return [cols.asset, cols.category, cols.institution, cols.qty, cols.value, cols.cost, cols.gain, cols.acqDate, cols.condition, cols.location, cols.status, cols.action]
   }
 }
 
@@ -112,7 +115,11 @@ export function PortfolioCards({ rows }: { rows: PortfolioRow[] }) {
               <div className="shrink-0 text-right"><ValueCell v={r.v} /></div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-              <span>{CLASS_SHORT[r.a.asset_class]}{r.a.institution ? ` · ${r.a.institution}` : ''}</span>
+              <span>{CLASS_SHORT[r.a.asset_class]}{r.a.location?.name ? ` · ${r.a.location.name}` : r.a.institution ? ` · ${r.a.institution}` : ''}</span>
+              <span className={`rounded-full px-2 py-1 font-semibold ${r.a.status === 'aktif' ? 'bg-green-50 text-green-800 dark:bg-green-900/30 dark:text-green-300' : r.a.status === 'dipinjam' ? 'bg-violet-50 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300' : r.a.status === 'perawatan' ? 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>{STATUS_LABEL[r.a.status]}</span>
+              <ConditionBadge value={r.a.condition} />
+              {r.a.acquisition_date && <span>Perolehan {formatDate(r.a.acquisition_date)}</span>}
+              {r.v.cost !== null && <span>Harga perolehan <Money value={r.v.cost} currency={r.v.currency} /></span>}
               {r.v.gain !== null && <GainCell v={r.v} />}
             </div>
           </Link>
