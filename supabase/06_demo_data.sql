@@ -110,46 +110,60 @@ begin
 
   v_category_ids := array[]::uuid[];
   for i in 1..7 loop
-    declare v_id uuid := ('a0000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid; begin
+    declare
+      v_id uuid := ('a0000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid;
+      v_demo_id uuid;
+    begin
       insert into public.aset_categories(id,name,description)
       values(v_id,v_category_names[i],'Data demo Lanila Aset')
-      on conflict(name) do nothing
-      returning id into v_id;
-      v_category_ids := array_append(v_category_ids,v_id);
-      insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
-      values(v_batch,'category',v_id) on conflict do nothing;
+      on conflict(name) do nothing;
+      select id into v_demo_id from public.aset_categories where name = v_category_names[i];
+      if v_demo_id = v_id then
+        v_category_ids := array_append(v_category_ids,v_id);
+        insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
+        values(v_batch,'category',v_id) on conflict do nothing;
+      end;
     end;
   end loop;
 
   v_location_ids := array[]::uuid[];
   for i in 1..8 loop
-    declare v_id uuid := ('b0000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid; begin
+    declare
+      v_id uuid := ('b0000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid;
+      v_demo_id uuid;
+    begin
       insert into public.aset_locations(id,name,description)
       values(v_id,v_location_names[i],'Lokasi demonstrasi')
-      on conflict(name) do nothing
-      returning id into v_id;
-      v_location_ids := array_append(v_location_ids,v_id);
-      insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
-      values(v_batch,'location',v_id) on conflict do nothing;
+      on conflict(name) do nothing;
+      select id into v_demo_id from public.aset_locations where name = v_location_names[i];
+      if v_demo_id = v_id then
+        v_location_ids := array_append(v_location_ids,v_id);
+        insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
+        values(v_batch,'location',v_id) on conflict do nothing;
+      end;
     end;
   end loop;
 
   v_employee_ids := array[]::uuid[];
   for i in 1..25 loop
-    declare v_id uuid := ('c0000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid; begin
+    declare
+      v_id uuid := ('c0000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid;
+      v_number text := 'EMP-DEMO-'||lpad(i::text,3,'0');
+      v_demo_id uuid;
+    begin
       insert into public.aset_employees(id,full_name,employee_number,department,position,phone,email,is_active)
-      values(v_id,v_employee_names[i],'EMP-DEMO-'||lpad(i::text,3,'0'),v_departments[((i-1)%6)+1],
+      values(v_id,v_employee_names[i],v_number,v_departments[((i-1)%6)+1],
              case when i%4=0 then 'Supervisor' when i%3=0 then 'Senior Staff' else 'Staff' end,
              '0812-'||lpad((10000000+(i-1)*731)::text,8,'0'),
              lower(replace(v_employee_names[i],' ','.'))||'@lanila.id',
              i<=23)
-      on conflict(employee_number) do update set
-        full_name=excluded.full_name, department=excluded.department, position=excluded.position,
-        phone=excluded.phone, email=excluded.email, is_active=excluded.is_active
-      returning id into v_id;
-      v_employee_ids := array_append(v_employee_ids,v_id);
-      insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
-      values(v_batch,'employee',v_id) on conflict do nothing;
+      on conflict(employee_number) do nothing;
+      select id into v_demo_id from public.aset_employees where employee_number = v_number;
+      if v_demo_id = v_id then
+        v_employee_ids := array_append(v_employee_ids,v_id);
+        insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
+        values(v_batch,'employee',v_id) on conflict do nothing;
+      end;
     end;
   end loop;
 
@@ -165,8 +179,6 @@ begin
     begin
       v_status := case
         when i>126 then 'dihapus'
-        when i<=12 then 'dipinjam'
-        when i between 40 and 47 then 'perawatan'
         else 'aktif' end;
       v_condition := case
         when i<=105 then 'baik'
@@ -188,15 +200,15 @@ begin
         case when ((i-1)%7)=2 then 'vehicle' when ((i-1)%7)=5 then 'property' else 'valuable' end,
         'shared','IDR',round(v_price*(62+(i%30))/100.0,2),'manual',now(),
         'Estimasi nilai demo','{"demo":true,"batch":"lanila-demo-v1"}'::jsonb
-      ) on conflict(asset_code) do update set
-        name=excluded.name, category_id=excluded.category_id, location_id=excluded.location_id,
-        responsible_employee_id=excluded.responsible_employee_id, condition=excluded.condition,
-        status=excluded.status, acquisition_price=excluded.acquisition_price,
-        extra=excluded.extra
-      returning id into v_id;
-      v_asset_ids := array_append(v_asset_ids,v_id);
-      insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
-      values(v_batch,'asset',v_id) on conflict do nothing;
+      ) on conflict(asset_code) do nothing;
+      declare v_demo_id uuid; begin
+        select id into v_demo_id from public.aset_assets where asset_code = 'LAN-DEMO-'||lpad(i::text,4,'0');
+        if v_demo_id = v_id then
+          v_asset_ids := array_append(v_asset_ids,v_id);
+          insert into public.aset_demo_registry(batch_id,entity_type,entity_id)
+          values(v_batch,'asset',v_id) on conflict do nothing;
+        end;
+      end;
     end;
   end loop;
 

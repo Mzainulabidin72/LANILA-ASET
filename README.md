@@ -31,7 +31,7 @@ lanila-aset/
 1. Install Node.js 20+ (https://nodejs.org).
 2. `npm install`
 3. Buat project di https://supabase.com, lalu di **SQL Editor** jalankan berurutan:
-   `supabase/01_schema.sql` → `02_rls.sql` → `03_seed.sql` (masing-masing **sekali saja**).
+   `supabase/01_schema.sql` → `02_rls.sql` → `03_seed.sql` → `04_wealth.sql` → `05_master_safe_delete.sql` → `06_demo_data.sql` → `07_demo_validation.sql`.
 4. Supabase → Authentication → Users → **Add user** (email + password, centang auto confirm).
 5. Jadikan akun itu Admin: jalankan SQL `update` yang ada di bagian bawah `03_seed.sql` (ganti email).
 6. Salin `.env.example` → `.env`, isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY`

@@ -60,6 +60,22 @@ export function setDemoMode(demo: boolean) {
   if (demo) ensureDemoData()
 }
 
+/** Seed data demo terisolasi di database melalui RPC Supabase yang dibatasi admin. */
+export async function seedDemoDatabase(reset = true): Promise<Record<string, unknown>> {
+  const { supabase } = await import('@/lib/supabase')
+  const { data, error } = await supabase.rpc('aset_demo_seed', { p_reset: reset })
+  if (error) throw error
+  return (data ?? {}) as Record<string, unknown>
+}
+
+/** Hapus hanya entitas demo yang tercatat pada batch Lanila, bukan data pengguna. */
+export async function resetDemoDatabase(batch = 'lanila-demo-v1'): Promise<number> {
+  const { supabase } = await import('@/lib/supabase')
+  const { data, error } = await supabase.rpc('aset_demo_reset', { p_batch: batch })
+  if (error) throw error
+  return Number(data ?? 0)
+}
+
 const iso = (date: Date) => date.toISOString().slice(0, 10)
 const addDays = (base: Date, days: number) => {
   const d = new Date(base)
@@ -337,6 +353,17 @@ function persist(state: DemoState) {
   return state
 }
 
+function reconcileDemoAssetStatus(state: DemoState, assetId: string) {
+  const asset = state.assets.find((a) => a.id === assetId)
+  if (!asset || asset.status === 'dihapus') return
+  const hasActiveLoan = state.loans.some((loan) => loan.asset_id === assetId && loan.return_date === null)
+  const hasScheduledMaintenance = state.maintenances.some((maintenance) =>
+    maintenance.asset_id === assetId && maintenance.status === 'terjadwal',
+  )
+  asset.status = hasActiveLoan ? 'dipinjam' : hasScheduledMaintenance ? 'perawatan' : 'aktif'
+  asset.updated_at = iso(new Date())
+}
+
 export function saveDemoLoan(input: {
   id: string
   asset_id: string
@@ -350,6 +377,10 @@ export function saveDemoLoan(input: {
   const asset = state.assets.find((a) => a.id === input.asset_id)
   const employee = state.employees.find((e) => e.id === input.employee_id)
   if (!asset || !employee) throw new Error('Aset atau pegawai demo tidak ditemukan.')
+  if (asset.status !== 'aktif') throw new Error('Aset tidak berstatus Aktif, tidak dapat dipinjam.')
+  if (state.loans.some((loan) => loan.asset_id === input.asset_id && loan.return_date === null)) {
+    throw new Error('Aset masih memiliki peminjaman aktif.')
+  }
   state.loans.unshift({
     id: input.id,
     asset_id: input.asset_id,
@@ -381,11 +412,8 @@ export function returnDemoLoan(input: { id: string; return_date: string; conditi
   loan.status = 'dikembalikan'
   loan.notes = input.notes
   const asset = state.assets.find((a) => a.id === loan.asset_id)
-  if (asset) {
-    asset.status = 'aktif'
-    asset.condition = input.condition_in
-    asset.updated_at = iso(new Date())
-  }
+  if (asset) asset.condition = input.condition_in
+  reconcileDemoAssetStatus(state, loan.asset_id)
   persist(state)
   return { queued: false }
 }
@@ -424,6 +452,7 @@ export function saveDemoMaintenance(input: {
       asset: { asset_code: asset.asset_code, name: asset.name },
     })
   }
+  reconcileDemoAssetStatus(state, input.asset_id)
   persist(state)
   return { queued: false }
 }
@@ -436,11 +465,7 @@ export function completeDemoMaintenance(input: { id: string; completed_date: str
   maintenance.completed_date = input.completed_date
   maintenance.cost = input.cost
   maintenance.performed_by = input.performed_by
-  const asset = state.assets.find((a) => a.id === maintenance.asset_id)
-  if (asset) {
-    asset.status = 'aktif'
-    asset.updated_at = iso(new Date())
-  }
+  reconcileDemoAssetStatus(state, maintenance.asset_id)
   persist(state)
   return { queued: false }
 }
@@ -450,13 +475,17 @@ export function cancelDemoMaintenance(id: string) {
   const maintenance = state.maintenances.find((m) => m.id === id)
   if (!maintenance) throw new Error('Perawatan demo tidak ditemukan.')
   maintenance.status = 'dibatalkan'
+  reconcileDemoAssetStatus(state, maintenance.asset_id)
   persist(state)
   return { queued: false }
 }
 
 export function deleteDemoMaintenance(id: string) {
   const state = ensureDemoData()
+  const maintenance = state.maintenances.find((m) => m.id === id)
+  if (!maintenance) throw new Error('Perawatan demo tidak ditemukan.')
   state.maintenances = state.maintenances.filter((m) => m.id !== id)
+  reconcileDemoAssetStatus(state, maintenance.asset_id)
   persist(state)
 }
 

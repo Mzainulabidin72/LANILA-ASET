@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDemoState } from './demo'
+import { createDemoState, resetDemoData, saveDemoLoan, returnDemoLoan, saveDemoMaintenance, completeDemoMaintenance, cancelDemoMaintenance, deleteDemoMaintenance } from './demo'
 import { loanState } from './loans'
 import { maintState } from './maintenance'
 
@@ -81,5 +81,76 @@ describe('demo data foundation', () => {
     const inMaintenance = state.assets.filter((a) => a.status === 'perawatan')
     expect(borrowed).toHaveLength(12)
     expect(inMaintenance).toHaveLength(8)
+  })
+
+  it('enforces borrowing and returning asset availability in demo workflows', () => {
+    let stored: string | null = null
+    ;(globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => key === 'lanila.demoData.v2' ? stored : null,
+        setItem: (_key: string, value: string) => { stored = value },
+      },
+    }
+    resetDemoData()
+    const state = JSON.parse(stored as string) as ReturnType<typeof createDemoState>
+    const asset = state.assets.find((a) => a.status === 'aktif')
+    const employee = state.employees[0]
+    expect(asset).toBeTruthy()
+    if (!asset) return
+    saveDemoLoan({
+      id: 'demo-workflow-loan',
+      asset_id: asset.id,
+      employee_id: employee.id,
+      loan_date: '2026-12-01',
+      due_date: '2026-12-08',
+      condition_out: 'baik',
+      notes: 'Workflow test',
+    })
+    let persisted = JSON.parse(stored as string) as ReturnType<typeof createDemoState>
+    expect(persisted.assets.find((a) => a.id === asset.id)?.status).toBe('dipinjam')
+    expect(persisted.loans.filter((loan) => loan.asset_id === asset.id && loan.return_date === null)).toHaveLength(1)
+
+    expect(() => saveDemoLoan({
+      id: 'demo-workflow-duplicate',
+      asset_id: asset.id,
+      employee_id: employee.id,
+      loan_date: '2026-12-02',
+      due_date: '2026-12-09',
+      condition_out: 'baik',
+      notes: 'Duplicate test',
+    })).toThrow(/berstatus Aktif|peminjaman aktif/)
+
+    returnDemoLoan({
+      id: 'demo-workflow-loan',
+      return_date: '2026-12-05',
+      condition_in: 'baik',
+      notes: 'Returned',
+    })
+    persisted = JSON.parse(stored as string) as ReturnType<typeof createDemoState>
+    expect(persisted.assets.find((a) => a.id === asset.id)?.status).toBe('aktif')
+
+    saveDemoMaintenance({
+      id: 'demo-workflow-maintenance',
+      asset_id: asset.id,
+      title: 'Workflow maintenance',
+      description: null,
+      scheduled_date: '2026-12-10',
+      interval_days: 90,
+      cost: 500000,
+      performed_by: employee.full_name,
+    })
+    persisted = JSON.parse(stored as string) as ReturnType<typeof createDemoState>
+    expect(persisted.assets.find((a) => a.id === asset.id)?.status).toBe('perawatan')
+
+    completeDemoMaintenance({
+      id: 'demo-workflow-maintenance',
+      completed_date: '2026-12-10',
+      cost: 500000,
+      performed_by: employee.full_name,
+    })
+    persisted = JSON.parse(stored as string) as ReturnType<typeof createDemoState>
+    expect(persisted.assets.find((a) => a.id === asset.id)?.status).toBe('aktif')
+
+    ;(globalThis as { window?: unknown }).window = undefined
   })
 })
