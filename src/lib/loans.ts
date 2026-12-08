@@ -1,9 +1,31 @@
 // Aturan status peminjaman: fungsi MURNI (dipakai tampilan DAN dicerminkan oleh query server di hooks/useLoans.ts).
 // Tiga status saling lepas dan lengkap: setiap peminjaman tepat satu dari: dipinjam / terlambat / dikembalikan.
 import { daysBetween } from './dates.ts'
+import type { LoanWorkflowStatus } from '@/types/database'
 
 export type LoanState = 'dipinjam' | 'terlambat' | 'dikembalikan'
 export type LoanTab = 'active' | 'overdue' | 'returned' | 'all'
+
+export type LoanWorkflowTransition = Exclude<LoanWorkflowStatus, 'overdue'>
+
+const WORKFLOW_TRANSITIONS: Record<LoanWorkflowTransition, readonly LoanWorkflowTransition[]> = {
+  pending_approval: ['approved', 'rejected', 'cancelled'],
+  approved: ['ready_for_handover', 'cancelled'],
+  rejected: [],
+  ready_for_handover: ['active', 'cancelled'],
+  active: ['return_requested'],
+  return_requested: ['inspection'],
+  inspection: ['returned'],
+  returned: [],
+  cancelled: [],
+}
+
+/** Overdue is date-derived and cannot be assigned as a persisted workflow transition. */
+export function canTransitionLoan(from: LoanWorkflowStatus, to: LoanWorkflowStatus): boolean {
+  if (to === 'overdue') return false
+  const persistedFrom = from === 'overdue' ? 'active' : from
+  return WORKFLOW_TRANSITIONS[persistedFrom].includes(to)
+}
 
 export interface LoanLike { return_date: string | null; due_date: string | null }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildSearchClause, cleanSearch, isValidRange, lateDays, loanState, matchesTab, type LoanTab } from './loans.ts'
+import { buildSearchClause, canTransitionLoan, cleanSearch, isValidRange, lateDays, loanState, matchesTab, type LoanTab } from './loans.ts'
 
 const TODAY = '2026-10-23'
 const loans = [
@@ -49,6 +49,24 @@ describe('lateDays', () => {
     expect(lateDays(loans[4], TODAY)).toBe(30)
     expect(lateDays(loans[0], TODAY)).toBe(0)
     expect(lateDays(loans[6], TODAY)).toBe(0)
+  })
+})
+
+describe('loan workflow transitions', () => {
+  it('allows valid approval, handover, and return progression', () => {
+    expect(canTransitionLoan('pending_approval', 'approved')).toBe(true)
+    expect(canTransitionLoan('approved', 'ready_for_handover')).toBe(true)
+    expect(canTransitionLoan('ready_for_handover', 'active')).toBe(true)
+    expect(canTransitionLoan('active', 'return_requested')).toBe(true)
+    expect(canTransitionLoan('return_requested', 'inspection')).toBe(true)
+    expect(canTransitionLoan('inspection', 'returned')).toBe(true)
+  })
+
+  it('rejects invalid transitions and keeps overdue date-derived', () => {
+    expect(canTransitionLoan('pending_approval', 'active')).toBe(false)
+    expect(canTransitionLoan('returned', 'active')).toBe(false)
+    expect(canTransitionLoan('active', 'overdue')).toBe(false)
+    expect(canTransitionLoan('overdue', 'return_requested')).toBe(true)
   })
 })
 

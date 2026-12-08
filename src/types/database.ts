@@ -4,6 +4,17 @@ export type UserRole = 'admin' | 'staff' | 'viewer'
 export type AssetCondition = 'baik' | 'rusak_ringan' | 'rusak_berat' | 'hilang'
 export type AssetStatus = 'aktif' | 'dipinjam' | 'perawatan' | 'dihapus'
 export type LoanStatus = 'dipinjam' | 'dikembalikan' | 'terlambat'
+export type LoanWorkflowStatus =
+  | 'pending_approval'
+  | 'approved'
+  | 'rejected'
+  | 'ready_for_handover'
+  | 'active'
+  | 'return_requested'
+  | 'inspection'
+  | 'returned'
+  | 'overdue'
+  | 'cancelled'
 export type MaintenanceStatus = 'terjadwal' | 'selesai' | 'dibatalkan'
 
 export interface Profile {
@@ -76,6 +87,7 @@ export interface Loan {
   due_date: string | null
   return_date: string | null
   status: LoanStatus
+  workflow_status?: LoanWorkflowStatus
   condition_out: AssetCondition | null
   condition_in: AssetCondition | null
   notes: string | null

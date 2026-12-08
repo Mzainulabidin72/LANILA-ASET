@@ -6,7 +6,14 @@ import type { OpInput } from './db'
 export interface AssetSavePayload { id: string; isNew: boolean; row: Record<string, unknown>; removePhoto: boolean; oldPhotoPath: string | null; userId: string | null }
 export interface AssetStatusPayload { id: string; status: AssetStatus }
 export interface LoanCreatePayload { id: string; asset_id: string; employee_id: string; loan_date: string; due_date: string | null; condition_out: AssetCondition; notes: string | null; created_by: string | null }
-export interface LoanReturnPayload { id: string; return_date: string; condition_in: AssetCondition; notes: string | null }
+export interface LoanReturnPayload {
+  id: string
+  return_date: string
+  condition_in: AssetCondition
+  notes: string | null
+  return_received_by?: string
+  damage_description?: string | null
+}
 export interface MaintSavePayload { id: string; isNew: boolean; asset_id: string; title: string; description: string | null; scheduled_date: string; interval_days: number | null; cost: number; performed_by: string | null; created_by: string | null }
 export interface MaintCompletePayload { id: string; asset_id: string; title: string; description: string | null; interval_days: number | null; completed_date: string; cost: number; performed_by: string | null; schedule_next: boolean; nextId: string; nextDate: string | null; userId: string | null }
 export interface MaintCancelPayload { id: string }
@@ -59,7 +66,18 @@ export async function executeOp(op: Pick<OpInput, 'type' | 'payload' | 'photo'>)
     }
     case 'loan.return': {
       const { id, ...rest } = op.payload as LoanReturnPayload
-      check((await supabase.from('aset_loans').update(rest).eq('id', id)).error)
+      let receiverId = rest.return_received_by
+      if (!receiverId) {
+        const { data, error } = await supabase.auth.getUser()
+        if (error) throw error
+        if (!data.user) throw new Error('Sesi login diperlukan untuk memproses pengembalian.')
+        receiverId = data.user.id
+      }
+      const { error } = await supabase.rpc('aset_process_loan_return', {
+        p_loan_id: id,
+        p_details: { ...rest, return_received_by: receiverId },
+      })
+      check(error)
       return
     }
     case 'maint.save': {

@@ -28,6 +28,15 @@ export const makeReturnSchema = (loanDate: string) =>
       .refine((v) => v >= loanDate, 'Tanggal kembali tidak boleh sebelum tanggal pinjam'),
     condition_in: condition,
     notes: text(500),
+    damage_description: text(500),
+  }).superRefine((v, ctx) => {
+    if (v.condition_in !== 'baik' && !v.damage_description.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['damage_description'],
+        message: 'Deskripsi kerusakan atau kehilangan wajib diisi',
+      })
+    }
   })
 export type ReturnFormValues = z.infer<ReturnType<typeof makeReturnSchema>>
 

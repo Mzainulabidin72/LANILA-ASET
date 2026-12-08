@@ -203,6 +203,8 @@ interface ReturnLoanInput {
   return_date: string
   condition_in: AssetCondition
   notes: string | null
+  return_received_by?: string
+  damage_description?: string | null
   assetName?: string
 }
 

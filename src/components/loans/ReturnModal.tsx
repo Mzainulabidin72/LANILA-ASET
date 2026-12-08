@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
+import { useAuth } from '@/contexts/AuthContext'
 import { useReturnLoan, type LoanWithRefs } from '@/hooks/useLoans'
 import { todayISO } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
@@ -16,15 +17,17 @@ interface Props { loan: LoanWithRefs | null; onClose: () => void }
 
 export default function ReturnModal({ loan, onClose }: Props) {
   const toast = useToast()
+  const { user } = useAuth()
   const ret = useReturnLoan()
   const schema = useMemo(() => makeReturnSchema(loan?.loan_date ?? '1970-01-01'), [loan?.loan_date])
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<ReturnFormValues>({
+  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<ReturnFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { return_date: todayISO(), condition_in: 'baik', notes: '' },
+    defaultValues: { return_date: todayISO(), condition_in: 'baik', notes: '', damage_description: '' },
   })
+  const returnCondition = watch('condition_in')
 
   useEffect(() => {
-    if (loan) reset({ return_date: todayISO(), condition_in: loan.condition_out ?? 'baik', notes: '' })
+    if (loan) reset({ return_date: todayISO(), condition_in: loan.condition_out ?? 'baik', notes: '', damage_description: '' })
   }, [loan, reset])
 
   const submit = async (v: ReturnFormValues) => {
@@ -32,7 +35,16 @@ export default function ReturnModal({ loan, onClose }: Props) {
     const extra = v.notes.trim()
     const notes = extra ? [loan.notes, `Pengembalian: ${extra}`].filter(Boolean).join('\n') : loan.notes
     try {
-      const r = await ret.mutateAsync({ id: loan.id, return_date: v.return_date, condition_in: v.condition_in, notes, assetName: loan.asset?.name })
+      if (!user?.id) throw new Error('Sesi login diperlukan untuk mencatat penerimaan aset.')
+      const r = await ret.mutateAsync({
+        id: loan.id,
+        return_date: v.return_date,
+        condition_in: v.condition_in,
+        notes,
+        return_received_by: user.id,
+        damage_description: v.damage_description.trim() || null,
+        assetName: loan.asset?.name,
+      })
       toast.success(r.queued ? QUEUED_MSG : 'Aset berhasil dikembalikan.')
       onClose()
     } catch (e) {
@@ -61,8 +73,15 @@ export default function ReturnModal({ loan, onClose }: Props) {
             <select id="condition_in" className="input" {...register('condition_in')}>
               {Object.entries(CONDITION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Kondisi aset akan ikut diperbarui sesuai pilihan ini.</p>
+            {returnCondition === 'baik' && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Kondisi aset akan ikut diperbarui sesuai pilihan ini.</p>}
           </div>
+          {returnCondition !== 'baik' && (
+            <div>
+              <label htmlFor="damage_description" className="label">Deskripsi kerusakan atau kehilangan *</label>
+              <textarea id="damage_description" rows={2} className="input !py-2.5" {...register('damage_description')} />
+              {errors.damage_description && <p className="field-error">{errors.damage_description.message}</p>}
+            </div>
+          )}
           <div>
             <label htmlFor="ret_notes" className="label">Catatan pengembalian</label>
             <textarea id="ret_notes" rows={2} className="input !py-2.5" {...register('notes')} />
