@@ -287,13 +287,21 @@ begin
       inspection_completed_at = now()
     where id = p_loan_id returning * into v_loan;
     if v_condition in ('rusak_ringan', 'rusak_berat') then
-      insert into public.aset_maintenances (
-        asset_id, title, description, scheduled_date, status, created_by
-      ) values (
-        v_loan.asset_id, 'Pemeriksaan aset setelah pengembalian',
-        nullif(btrim(p_details->>'damage_description'), ''),
-        coalesce(v_loan.return_date, current_date), 'terjadwal', auth.uid()
-      );
+      if not exists (
+        select 1 from public.aset_maintenances where loan_id = v_loan.id
+      ) then
+        insert into public.aset_maintenances (
+          asset_id, loan_id, maintenance_number, title, description,
+          maintenance_type, priority, scheduled_date, status, work_status, created_by
+        ) values (
+          v_loan.asset_id, v_loan.id,
+          'MT-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,8)),
+          'Pemeriksaan aset setelah pengembalian',
+          nullif(btrim(p_details->>'damage_description'), ''),
+          'corrective','tinggi',
+          coalesce(v_loan.return_date, current_date), 'terjadwal','assigned',auth.uid()
+        );
+      end if;
     end if;
   else
     update public.aset_loans set workflow_status = p_target

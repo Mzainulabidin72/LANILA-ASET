@@ -19,6 +19,7 @@ import MaintList from '@/components/maintenance/MaintList'
 import MaintSummaryCards from '@/components/maintenance/MaintSummaryCards'
 import MaintToolbar from '@/components/maintenance/MaintToolbar'
 import MaintenanceFormModal from '@/components/maintenance/MaintenanceFormModal'
+import MaintenanceCalendar from '@/components/maintenance/MaintenanceCalendar'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import CountTabs from '@/components/ui/CountTabs'
 import ErrorMessage from '@/components/ui/ErrorMessage'
@@ -41,6 +42,7 @@ export default function MaintenancePage() {
   const [detail, setDetail] = useState<MaintenanceWithRefs | null>(null)
   const [cancelling, setCancelling] = useState<MaintenanceWithRefs | null>(null)
   const [deleting, setDeleting] = useState<MaintenanceWithRefs | null>(null)
+  const [view, setView] = useState<'list'|'calendar'>('list')
   const cancel = useCancelMaintenance()
   const del = useDeleteMaintenance()
   const today = todayISO()
@@ -132,6 +134,11 @@ export default function MaintenancePage() {
 
       <CountTabs value={tab} options={options} onChange={setTab} panelId={PANEL_ID} idPrefix="maint" label="Status perawatan" />
 
+      <div className="flex items-center justify-end gap-2">
+        <button type="button" className={view === 'list' ? 'btn-primary !min-h-[40px] !px-3' : 'btn-secondary !min-h-[40px] !px-3'} onClick={() => setView('list')}>Daftar</button>
+        <button type="button" className={view === 'calendar' ? 'btn-primary !min-h-[40px] !px-3' : 'btn-secondary !min-h-[40px] !px-3'} onClick={() => setView('calendar')}>Kalender</button>
+      </div>
+
       <MaintToolbar
         searchInput={searchInput}
         onSearchInput={setSearchInput}
@@ -142,7 +149,9 @@ export default function MaintenancePage() {
       />
 
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={`maint-tab-${tab}`} tabIndex={0} className="outline-none">
-        {list.isError ? (
+        {view === 'calendar' ? (
+          <MaintenanceCalendar items={items} today={today} onDetail={setDetail} />
+        ) : list.isError ? (
           <ErrorMessage message="Data perawatan gagal dimuat. Periksa koneksi internet Anda." onRetry={() => list.refetch()} />
         ) : list.isLoading || (list.isFetching && !list.data) ? (
           <div className="space-y-3" aria-busy="true" aria-label="Memuat data perawatan">

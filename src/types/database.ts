@@ -16,6 +16,9 @@ export type LoanWorkflowStatus =
   | 'overdue'
   | 'cancelled'
 export type MaintenanceStatus = 'terjadwal' | 'selesai' | 'dibatalkan'
+export type MaintenanceType = 'preventif' | 'corrective' | 'inspeksi' | 'prediktif' | 'darurat'
+export type MaintenancePriority = 'rendah' | 'normal' | 'tinggi' | 'kritis'
+export type MaintenanceWorkStatus = 'draft' | 'assigned' | 'in_progress' | 'waiting_parts' | 'completed' | 'cancelled'
 
 export interface Profile {
   id: string
@@ -100,6 +103,26 @@ export interface Maintenance {
   asset_id: string
   title: string
   description: string | null
+  maintenance_number?: string | null
+  maintenance_type?: MaintenanceType | null
+  priority?: MaintenancePriority
+  expected_completion_date?: string | null
+  notes?: string | null
+  initial_inspection?: string | null
+  diagnosis?: string | null
+  repair_actions?: string | null
+  final_condition?: AssetCondition | null
+  final_condition_confirmed_by?: string | null
+  final_condition_confirmed_at?: string | null
+  replacement_components?: string | null
+  spare_parts?: string | null
+  work_duration_minutes?: number | null
+  completion_notes?: string | null
+  department?: string | null
+  recurrence_end_date?: string | null
+  recurrence_parent_id?: string | null
+  loan_id?: string | null
+  work_status?: MaintenanceWorkStatus
   scheduled_date: string
   completed_date: string | null
   interval_days: number | null

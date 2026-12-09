@@ -298,6 +298,13 @@ export function createDemoState(): DemoState {
         interval_days: 90,
         cost: 500000 + i * 125000,
         status: 'terjadwal',
+        maintenance_number: `MT-DEMO-${String(i + 1).padStart(4, '0')}`,
+        maintenance_type: i % 2 === 0 ? 'inspeksi' : 'preventif',
+        priority: i < 2 ? 'kritis' : i % 3 === 0 ? 'tinggi' : 'normal',
+        work_status: i % 3 === 0 ? 'in_progress' : i % 3 === 1 ? 'assigned' : 'draft',
+        expected_completion_date: iso(addDays(scheduled, 2)),
+        department: employees[i % employees.length].department ?? null,
+        notes: 'Data demonstrasi terisolasi; tidak terkait aset produksi.',
         performed_by: employees[i % employees.length].full_name,
         responsible_employee_id: employees[i % employees.length].id,
         created_by: 'demo-admin',
@@ -316,6 +323,14 @@ export function createDemoState(): DemoState {
         interval_days: i % 2 === 0 ? 180 : 90,
         cost: 750000 + i * 180000,
         status: 'selesai',
+        maintenance_number: `MT-DEMO-${String(i + 1).padStart(4, '0')}`,
+        maintenance_type: i % 3 === 0 ? 'corrective' : i % 3 === 1 ? 'inspeksi' : 'preventif',
+        priority: i % 4 === 0 ? 'tinggi' : 'normal',
+        work_status: 'completed',
+        final_condition: 'baik',
+        diagnosis: 'Hasil pemeriksaan dicatat pada data demonstrasi.',
+        repair_actions: 'Pembersihan, pemeriksaan fungsi, dan pengujian akhir.',
+        completion_notes: 'Pekerjaan demonstrasi selesai.',
         performed_by: employees[i % employees.length].full_name,
         responsible_employee_id: employees[i % employees.length].id,
         created_by: 'demo-admin',
@@ -457,7 +472,10 @@ export function saveDemoMaintenance(input: {
   return { queued: false }
 }
 
-export function completeDemoMaintenance(input: { id: string; completed_date: string; cost: number; performed_by: string | null }) {
+export function completeDemoMaintenance(input: {
+  id: string; completed_date: string; cost: number; performed_by: string | null;
+  final_condition?: Asset['condition'] | null
+}) {
   const state = ensureDemoData()
   const maintenance = state.maintenances.find((m) => m.id === input.id)
   if (!maintenance) throw new Error('Perawatan demo tidak ditemukan.')
@@ -465,6 +483,13 @@ export function completeDemoMaintenance(input: { id: string; completed_date: str
   maintenance.completed_date = input.completed_date
   maintenance.cost = input.cost
   maintenance.performed_by = input.performed_by
+  if (input.final_condition) {
+    const asset = state.assets.find((a) => a.id === maintenance.asset_id)
+    if (asset) {
+      asset.condition = input.final_condition
+      asset.updated_at = iso(new Date())
+    }
+  }
   reconcileDemoAssetStatus(state, maintenance.asset_id)
   persist(state)
   return { queued: false }

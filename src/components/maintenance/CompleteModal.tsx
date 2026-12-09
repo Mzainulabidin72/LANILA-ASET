@@ -16,11 +16,16 @@ interface Props { item: MaintenanceWithRefs | null; onClose: () => void }
 
 export default function CompleteModal({ item, onClose }: Props) {
   const toast = useToast()
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   const complete = useCompleteMaintenance()
   const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<CompleteFormValues>({
     resolver: zodResolver(completeFormSchema),
-    defaultValues: { completed_date: todayISO(), cost: '', performed_by: '', schedule_next: true },
+    defaultValues: {
+      completed_date: todayISO(), cost: '', performed_by: '',
+      diagnosis: '', repair_actions: '', replacement_components: '', spare_parts: '',
+      work_duration_minutes: '', completion_notes: '', final_condition: 'baik',
+      confirm_condition: false, schedule_next: true,
+    },
   })
 
   useEffect(() => {
@@ -29,6 +34,14 @@ export default function CompleteModal({ item, onClose }: Props) {
         completed_date: todayISO(),
         cost: item.cost ? String(Math.round(Number(item.cost))) : '',
         performed_by: item.performed_by ?? '',
+        diagnosis: item.diagnosis ?? '',
+        repair_actions: item.repair_actions ?? '',
+        replacement_components: item.replacement_components ?? '',
+        spare_parts: item.spare_parts ?? '',
+        work_duration_minutes: item.work_duration_minutes ? String(item.work_duration_minutes) : '',
+        completion_notes: item.completion_notes ?? '',
+        final_condition: item.final_condition ?? 'baik',
+        confirm_condition: false,
         schedule_next: true,
       })
     }
@@ -39,12 +52,28 @@ export default function CompleteModal({ item, onClose }: Props) {
 
   const submit = async (v: CompleteFormValues) => {
     if (!item) return
+    if (!can('admin')) {
+      toast.error('Konfirmasi penyelesaian hanya dapat dilakukan Administrator.')
+      return
+    }
+    if (!v.confirm_condition) {
+      toast.error('Konfirmasi kondisi akhir aset wajib dicentang.')
+      return
+    }
     try {
       const r = await complete.mutateAsync({
         item,
         completed_date: v.completed_date,
         cost: v.cost ? Number(v.cost) : 0,
         performed_by: v.performed_by.trim() || null,
+        diagnosis: v.diagnosis.trim() || null,
+        repair_actions: v.repair_actions.trim() || null,
+        replacement_components: v.replacement_components.trim() || null,
+        spare_parts: v.spare_parts.trim() || null,
+        work_duration_minutes: v.work_duration_minutes ? Number(v.work_duration_minutes) : null,
+        completion_notes: v.completion_notes.trim() || null,
+        final_condition: v.final_condition,
+        confirm_condition: v.confirm_condition,
         schedule_next: v.schedule_next,
         userId: user?.id,
       })
@@ -80,6 +109,49 @@ export default function CompleteModal({ item, onClose }: Props) {
               {errors.performed_by && <p className="field-error">{errors.performed_by.message}</p>}
             </div>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="diagnosis" className="label">Diagnosa</label>
+              <textarea id="diagnosis" rows={3} className="input" {...register('diagnosis')} />
+            </div>
+            <div>
+              <label htmlFor="repair_actions" className="label">Tindakan perbaikan</label>
+              <textarea id="repair_actions" rows={3} className="input" {...register('repair_actions')} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="replacement_components" className="label">Komponen diganti</label>
+              <input id="replacement_components" className="input" {...register('replacement_components')} />
+            </div>
+            <div>
+              <label htmlFor="spare_parts" className="label">Suku cadang dipakai</label>
+              <input id="spare_parts" className="input" {...register('spare_parts')} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="work_duration_minutes" className="label">Durasi kerja (menit)</label>
+              <input id="work_duration_minutes" inputMode="numeric" className="input" {...register('work_duration_minutes')} />
+            </div>
+            <div>
+              <label htmlFor="final_condition" className="label">Kondisi akhir aset</label>
+              <select id="final_condition" className="input" {...register('final_condition')}>
+                <option value="baik">Baik</option>
+                <option value="rusak_ringan">Rusak Ringan</option>
+                <option value="rusak_berat">Rusak Berat</option>
+                <option value="hilang">Hilang</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="completion_notes" className="label">Catatan penyelesaian</label>
+            <textarea id="completion_notes" rows={2} className="input" {...register('completion_notes')} />
+          </div>
+          <label className="flex min-h-[44px] items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-900/20">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 rounded accent-brand-700" {...register('confirm_condition')} />
+            <span><b>Konfirmasi kondisi akhir aset.</b> Perubahan ketersediaan dan status aset mengikuti kondisi yang dikonfirmasi.</span>
+          </label>
           {item.interval_days && (
             <label className="flex min-h-[44px] items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm dark:border-brand-800 dark:bg-brand-900/30">
               <input type="checkbox" className="mt-0.5 h-5 w-5 rounded accent-brand-700" {...register('schedule_next')} />

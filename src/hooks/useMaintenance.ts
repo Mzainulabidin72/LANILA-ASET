@@ -22,7 +22,10 @@ export type MaintSort = 'auto' | 'sched_asc' | 'sched_desc' | 'created'
 export interface MaintFilters { q: string; from: string; to: string; sort: MaintSort }
 export const NO_MAINT_FILTERS: MaintFilters = { q: '', from: '', to: '', sort: 'auto' }
 
-export interface MaintCounts { scheduled: number; overdue: number; done: number; cancelled: number; total: number; dueSoon: number }
+export interface MaintCounts {
+  scheduled: number; overdue: number; done: number; pending: number; inProgress: number;
+  cancelled: number; total: number; dueSoon: number; totalCost: number
+}
 
 // ---------------------------------------------------------------- query builder (cermin dari lib/maintenance.ts)
 
@@ -98,7 +101,10 @@ export async function fetchMaintCounts(f: MaintFilters, assetIds: string[] | nul
     const done = items.filter((m) => m.status === 'selesai').length
     const cancelled = items.filter((m) => m.status === 'dibatalkan').length
     const dueSoon = items.filter((m) => m.status === 'terjadwal' && m.scheduled_date >= today && m.scheduled_date <= addDaysISO(today, DUE_SOON_DAYS)).length
-    return { scheduled, overdue, done, cancelled, total: scheduled + overdue + done + cancelled, dueSoon }
+    const pending = items.filter((m) => m.status === 'terjadwal' && (m.work_status ?? 'draft') === 'draft').length
+    const inProgress = items.filter((m) => ['assigned','in_progress','waiting_parts'].includes(m.work_status ?? '')).length
+    const totalCost = items.reduce((sum, m) => sum + (m.status === 'selesai' ? Number(m.cost) : 0), 0)
+    return { scheduled, overdue, done, pending, inProgress, cancelled, total: scheduled + overdue + done + cancelled, dueSoon, totalCost }
   }
   const today = todayISO()
   const count = async (scope: Scope, extra?: (q: Q) => Q) => {
@@ -115,7 +121,15 @@ export async function fetchMaintCounts(f: MaintFilters, assetIds: string[] | nul
     count('cancelled'),
     count('upcoming', (q) => q.lte('scheduled_date', addDaysISO(today, DUE_SOON_DAYS))),
   ])
-  return { scheduled, overdue, done, cancelled, total: scheduled + overdue + done + cancelled, dueSoon }
+  const { data: costRows, error: costError } = await supabase
+    .from('aset_maintenances')
+    .select('status,cost,work_status')
+  if (costError) throw costError
+  const rows = costRows ?? []
+  const pending = rows.filter((m) => m.status === 'terjadwal' && m.work_status === 'draft').length
+  const inProgress = rows.filter((m) => m.status === 'terjadwal' && ['assigned','in_progress','waiting_parts'].includes(m.work_status)).length
+  const totalCost = rows.reduce((sum, m) => sum + (m.status === 'selesai' ? Number(m.cost) : 0), 0)
+  return { scheduled, overdue, done, pending, inProgress, cancelled, total: scheduled + overdue + done + cancelled, dueSoon, totalCost }
 }
 
 // ---------------------------------------------------------------- hooks
@@ -168,6 +182,35 @@ export function useAssetMaintenance(assetId: string | undefined) {
   })
 }
 
+export interface MaintenanceExpense {
+  id: string
+  maintenance_id: string
+  category: 'spare_part'|'labor'|'external_technician'|'transportation'|'inspection'|'other'
+  description: string
+  quantity: number
+  unit_cost: number
+  total_cost: number
+  expense_date: string
+  document_path: string | null
+}
+
+export function useMaintenanceExpenses(maintenanceId: string | undefined) {
+  return useQuery({
+    queryKey: ['maintenance', 'expenses', maintenanceId],
+    enabled: !!maintenanceId,
+    queryFn: async () => {
+      if (isDemoMode()) return []
+      const { data, error } = await supabase
+        .from('aset_maintenance_expenses')
+        .select('*')
+        .eq('maintenance_id', maintenanceId as string)
+        .order('expense_date', { ascending: false })
+      if (error) throw error
+      return (data ?? []) as MaintenanceExpense[]
+    },
+  })
+}
+
 function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['maintenance'] })
   qc.invalidateQueries({ queryKey: ['dashboard'] })
@@ -179,6 +222,11 @@ export interface SaveMaintenanceInput {
   asset_id: string
   title: string
   description: string | null
+  maintenance_type?: Maintenance['maintenance_type']
+  priority?: Maintenance['priority']
+  expected_completion_date?: string | null
+  department?: string | null
+  notes?: string | null
   scheduled_date: string
   interval_days: number | null
   cost: number
@@ -204,6 +252,14 @@ interface CompleteInput {
   completed_date: string
   cost: number
   performed_by: string | null
+  diagnosis?: string | null
+  repair_actions?: string | null
+  replacement_components?: string | null
+  spare_parts?: string | null
+  work_duration_minutes?: number | null
+  completion_notes?: string | null
+  final_condition?: Maintenance['final_condition']
+  confirm_condition?: boolean
   schedule_next: boolean
   userId?: string
 }
@@ -213,9 +269,11 @@ export function useCompleteMaintenance() {
   const qc = useQueryClient()
   const { submit } = useOffline()
   return useMutation({
-    mutationFn: async ({ item, completed_date, cost, performed_by, schedule_next, userId }: CompleteInput) => {
+    mutationFn: async ({ item, completed_date, cost, performed_by, diagnosis, repair_actions,
+      replacement_components, spare_parts, work_duration_minutes, completion_notes,
+      final_condition, confirm_condition, schedule_next, userId }: CompleteInput) => {
       if (isDemoMode()) {
-        completeDemoMaintenance({ id: item.id, completed_date, cost, performed_by })
+        completeDemoMaintenance({ id: item.id, completed_date, cost, performed_by, final_condition })
         return { queued: false, nextCreated: !!(schedule_next && item.interval_days) }
       }
       const willRepeat = schedule_next && !!item.interval_days
@@ -228,6 +286,14 @@ export function useCompleteMaintenance() {
         completed_date,
         cost,
         performed_by,
+        diagnosis: diagnosis ?? null,
+        repair_actions: repair_actions ?? null,
+        replacement_components: replacement_components ?? null,
+        spare_parts: spare_parts ?? null,
+        work_duration_minutes: work_duration_minutes ?? null,
+        completion_notes: completion_notes ?? null,
+        final_condition: final_condition ?? null,
+        confirm_condition: confirm_condition ?? false,
         schedule_next,
         nextId: uuidv4(),
         nextDate: willRepeat && item.interval_days ? addDaysISO(completed_date, item.interval_days) : null,

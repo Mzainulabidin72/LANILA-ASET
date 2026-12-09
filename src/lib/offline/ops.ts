@@ -14,8 +14,21 @@ export interface LoanReturnPayload {
   return_received_by?: string
   damage_description?: string | null
 }
-export interface MaintSavePayload { id: string; isNew: boolean; asset_id: string; title: string; description: string | null; scheduled_date: string; interval_days: number | null; cost: number; performed_by: string | null; created_by: string | null }
-export interface MaintCompletePayload { id: string; asset_id: string; title: string; description: string | null; interval_days: number | null; completed_date: string; cost: number; performed_by: string | null; schedule_next: boolean; nextId: string; nextDate: string | null; userId: string | null }
+export interface MaintSavePayload {
+  id: string; isNew: boolean; asset_id: string; title: string; description: string | null;
+  maintenance_type?: 'preventif'|'corrective'|'inspeksi'|'prediktif'|'darurat'|null;
+  priority?: 'rendah'|'normal'|'tinggi'|'kritis'|null;
+  expected_completion_date?: string | null; department?: string | null; notes?: string | null;
+  scheduled_date: string; interval_days: number | null; cost: number; performed_by: string | null; created_by: string | null
+}
+export interface MaintCompletePayload {
+  id: string; asset_id: string; title: string; description: string | null; interval_days: number | null;
+  completed_date: string; cost: number; performed_by: string | null;
+  diagnosis: string | null; repair_actions: string | null; replacement_components: string | null;
+  spare_parts: string | null; work_duration_minutes: number | null; completion_notes: string | null;
+  final_condition: 'baik'|'rusak_ringan'|'rusak_berat'|'hilang'|null;
+  confirm_condition: boolean; schedule_next: boolean; nextId: string; nextDate: string | null; userId: string | null
+}
 export interface MaintCancelPayload { id: string }
 
 /** Insert yang sudah pernah berhasil (mis. respons hilang saat sinyal putus) dianggap sukses, bukan error. */
@@ -97,7 +110,22 @@ export async function executeOp(op: Pick<OpInput, 'type' | 'payload' | 'photo'>)
       check(
         (await supabase
           .from('aset_maintenances')
-          .update({ status: 'selesai', completed_date: p.completed_date, cost: p.cost, performed_by: p.performed_by })
+          .update({
+            status: 'selesai',
+            completed_date: p.completed_date,
+            cost: p.cost,
+            performed_by: p.performed_by,
+            diagnosis: p.diagnosis,
+            repair_actions: p.repair_actions,
+            replacement_components: p.replacement_components,
+            spare_parts: p.spare_parts,
+            work_duration_minutes: p.work_duration_minutes,
+            completion_notes: p.completion_notes,
+            final_condition: p.final_condition,
+            final_condition_confirmed_by: p.confirm_condition ? p.userId : null,
+            final_condition_confirmed_at: p.confirm_condition ? new Date().toISOString() : null,
+            work_status: 'completed',
+          })
           .eq('id', p.id)).error,
       )
       if (p.schedule_next && p.interval_days && p.nextDate) {

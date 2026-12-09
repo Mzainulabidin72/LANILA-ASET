@@ -21,7 +21,9 @@ interface Props {
 }
 
 const blank = (): MaintenanceFormValues => ({
-  asset_id: '', title: '', description: '', scheduled_date: todayISO(), interval_days: '', cost: '', performed_by: '',
+  asset_id: '', title: '', description: '', maintenance_type: 'preventif', priority: 'normal',
+  scheduled_date: todayISO(), expected_completion_date: '', department: '', notes: '',
+  interval_days: '', cost: '', performed_by: '',
 })
 
 export default function MaintenanceFormModal({ open, onClose, editing, presetAssetId }: Props) {
@@ -43,7 +45,12 @@ export default function MaintenanceFormModal({ open, onClose, editing, presetAss
         asset_id: editing.asset_id,
         title: editing.title,
         description: editing.description ?? '',
+        maintenance_type: editing.maintenance_type ?? 'preventif',
+        priority: editing.priority ?? 'normal',
         scheduled_date: editing.scheduled_date,
+        expected_completion_date: editing.expected_completion_date ?? '',
+        department: editing.department ?? '',
+        notes: editing.notes ?? '',
         interval_days: editing.interval_days ? String(editing.interval_days) : '',
         cost: editing.cost ? String(Math.round(Number(editing.cost))) : '',
         performed_by: editing.performed_by ?? '',
@@ -77,6 +84,11 @@ export default function MaintenanceFormModal({ open, onClose, editing, presetAss
         title: v.title.trim(),
         description: v.description.trim() || null,
         scheduled_date: v.scheduled_date,
+        expected_completion_date: v.expected_completion_date || null,
+        maintenance_type: v.maintenance_type,
+        priority: v.priority,
+        department: v.department.trim() || null,
+        notes: v.notes.trim() || null,
         interval_days: v.interval_days ? Number(v.interval_days) : null,
         cost: v.cost ? Number(v.cost) : 0,
         performed_by: v.performed_by.trim() || null,
@@ -103,6 +115,27 @@ export default function MaintenanceFormModal({ open, onClose, editing, presetAss
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
+            <label htmlFor="maintenance_type" className="label">Tipe pemeliharaan *</label>
+            <select id="maintenance_type" className="input" {...register('maintenance_type')}>
+              <option value="preventif">Preventif</option>
+              <option value="corrective">Corrective</option>
+              <option value="inspeksi">Inspeksi</option>
+              <option value="prediktif">Prediktif</option>
+              <option value="darurat">Darurat</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="priority" className="label">Prioritas *</label>
+            <select id="priority" className="input" {...register('priority')}>
+              <option value="rendah">Rendah</option>
+              <option value="normal">Normal</option>
+              <option value="tinggi">Tinggi</option>
+              <option value="kritis">Kritis</option>
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
             <label htmlFor="scheduled_date" className="label">Tanggal jadwal *</label>
             <input id="scheduled_date" type="date" className="input" {...register('scheduled_date')} />
             {errors.scheduled_date && <p className="field-error">{errors.scheduled_date.message}</p>}
@@ -123,6 +156,16 @@ export default function MaintenanceFormModal({ open, onClose, editing, presetAss
             <label htmlFor="performed_by" className="label">Teknisi / vendor</label>
             <input id="performed_by" className="input" {...register('performed_by')} />
             {errors.performed_by && <p className="field-error">{errors.performed_by.message}</p>}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="expected_completion_date" className="label">Target selesai</label>
+            <input id="expected_completion_date" type="date" className="input" {...register('expected_completion_date')} />
+          </div>
+          <div>
+            <label htmlFor="department" className="label">Departemen</label>
+            <input id="department" className="input" {...register('department')} />
           </div>
         </div>
         <div>

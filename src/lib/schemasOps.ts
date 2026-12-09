@@ -45,7 +45,12 @@ export const maintenanceFormSchema = z.object({
   asset_id: z.string().min(1, 'Pilih aset'),
   title: z.string().trim().min(2, 'Judul minimal 2 karakter').max(150, 'Maksimal 150 karakter'),
   description: text(1000),
+  maintenance_type: z.enum(['preventif','corrective','inspeksi','prediktif','darurat']),
+  priority: z.enum(['rendah','normal','tinggi','kritis']),
   scheduled_date: z.string().min(1, 'Tanggal jadwal wajib diisi'),
+  expected_completion_date: z.string(),
+  department: text(100),
+  notes: text(1000),
   interval_days: z
     .string()
     .regex(/^\d{0,4}$/, 'Isi angka saja')
@@ -59,6 +64,14 @@ export const completeFormSchema = z.object({
   completed_date: z.string().min(1, 'Tanggal selesai wajib diisi'),
   cost: money,
   performed_by: text(100),
+  diagnosis: text(1000),
+  repair_actions: text(1000),
+  replacement_components: text(500),
+  spare_parts: text(500),
+  work_duration_minutes: z.string().regex(/^\d{0,5}$/,'Isi angka menit saja'),
+  completion_notes: text(1000),
+  final_condition: condition,
+  confirm_condition: z.boolean(),
   schedule_next: z.boolean(),
 })
 export type CompleteFormValues = z.infer<typeof completeFormSchema>
