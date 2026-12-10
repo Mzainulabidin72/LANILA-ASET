@@ -14,6 +14,7 @@ const AssetsPage = lazy(() => import('@/pages/AssetsPage'))
 const AssetDetailPage = lazy(() => import('@/pages/AssetDetailPage'))
 const AssetFormPage = lazy(() => import('@/pages/AssetFormPage'))
 const ScanPage = lazy(() => import('@/pages/ScanPage'))
+const QrManagementPage = lazy(() => import('@/pages/QrManagementPage'))
 const LoansPage = lazy(() => import('@/pages/LoansPage'))
 const MaintenancePage = lazy(() => import('@/pages/MaintenancePage'))
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'))
@@ -62,6 +63,7 @@ export default function App() {
           <Route element={<ProtectedRoute allowedRoles={['admin', 'staff']} />}>
             <Route element={<AppLayout />}>
               <Route path="/master" element={<MasterDataPage />} />
+              <Route path="/qr" element={<QrManagementPage />} />
             </Route>
           </Route>
 

@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArrowLeft, HandCoins, Lock, PackageX, Pencil, Printer, RefreshCw, RotateCcw, Users, Wrench } from 'lucide-react'
+import { Archive, ArrowLeft, Download, HandCoins, Lock, PackageX, Pencil, Printer, RefreshCw, RotateCcw, Users, Wrench } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAsset, useAssetAudit, useSetAssetStatus } from '@/hooks/useAssets'
@@ -23,6 +23,8 @@ import ErrorMessage from '@/components/ui/ErrorMessage'
 import Money, { PrivacyToggle } from '@/components/ui/Money'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
+import { supabase } from '@/lib/supabase'
+import { downloadQrPng, downloadQrSvg } from '@/lib/qr'
 import { BasisTag, GainCell } from '@/components/wealth/ValueParts'
 import { CLASS_ICON } from '@/components/wealth/classMeta'
 import UpdateValuationModal from '@/components/wealth/UpdateValuationModal'
@@ -49,6 +51,10 @@ export default function AssetDetailPage() {
   const [printOpen, setPrintOpen] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [valuationOpen, setValuationOpen] = useState(false)
+  const [confirmQrRevoke, setConfirmQrRevoke] = useState(false)
+  const [confirmQrRegenerate, setConfirmQrRegenerate] = useState(false)
+  const [qrBusy, setQrBusy] = useState(false)
+  const qrPreviewRef = useRef<HTMLDivElement>(null)
 
   const physical = isPhysical(asset?.asset_class)
   const canWrite = !!asset && (asset.visibility === 'private' ? asset.owner_id === user?.id : can('admin', 'staff'))
@@ -72,6 +78,7 @@ export default function AssetDetailPage() {
   const avg = averagePrice(Number(asset.acquisition_price), asset.fees === null ? null : Number(asset.fees), asset.quantity === null ? null : Number(asset.quantity))
   const marketBased = GAIN_CLASSES.includes(cls)
   const e = (k: string) => (extra[k] as string | undefined) ?? ''
+  const qr = Array.isArray(asset.qr) ? asset.qr[0] : asset.qr
 
   const changeStatus = async (status: 'dihapus' | 'aktif') => {
     try {
@@ -82,6 +89,36 @@ export default function AssetDetailPage() {
     } catch (err) {
       toast.error(errorMessage(err))
       setConfirmArchive(false)
+    }
+  }
+
+  const regenerateQr = async () => {
+    setQrBusy(true)
+    try {
+      const { error } = await supabase.rpc('aset_regenerate_qr', { p_asset_id: asset.id })
+      if (error) throw error
+      toast.success('QR baru berhasil dibuat. Label lama tidak berlaku lagi.')
+      setConfirmQrRegenerate(false)
+      await refetch()
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setQrBusy(false)
+    }
+  }
+
+  const revokeQr = async () => {
+    setQrBusy(true)
+    try {
+      const { error } = await supabase.rpc('aset_revoke_qr', { p_asset_id: asset.id })
+      if (error) throw error
+      toast.success('QR aset telah dicabut.')
+      setConfirmQrRevoke(false)
+      await refetch()
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setQrBusy(false)
     }
   }
 
@@ -209,12 +246,50 @@ export default function AssetDetailPage() {
           {physical && (
             <section className="card flex flex-col items-center p-5 text-center">
               <h2 className="mb-3 text-sm font-semibold">Kode QR</h2>
-              <div className="rounded-2xl bg-white p-3 shadow-inner ring-1 ring-slate-200">
-                <QRCodeSVG value={assetQrValue(asset.id)} size={160} level="M" bgColor="#ffffff" fgColor="#000000" />
+              <div ref={qrPreviewRef} className="rounded-2xl bg-white p-3 shadow-inner ring-1 ring-slate-200">
+                <QRCodeSVG
+                  value={assetQrValue(asset.id, qr?.status === 'active' ? qr.qr_token : undefined)}
+                  size={160}
+                  level="M"
+                  includeMargin
+                  bgColor="#ffffff"
+                  fgColor="#000000"
+                />
               </div>
               <p className="mt-3 font-mono text-sm font-bold">{asset.asset_code}</p>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Scan lewat menu Scan QR untuk membuka halaman ini.</p>
-              {canWrite && <button className="btn-secondary mt-4 w-full" onClick={() => setPrintOpen(true)}><Printer size={18} /> Cetak Label</button>}
+              <p className={`mt-1 rounded-full px-2.5 py-1 text-xs font-semibold ${qr?.status === 'revoked' ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300' : 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'}`}>
+                {qr?.status === 'revoked' ? 'Dicabut' : 'Aktif'}
+              </p>
+              <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Identitas QR buram, tidak menyimpan nama atau data aset.</p>
+              {canWrite && (
+                <>
+                  <div className="mt-4 grid w-full grid-cols-2 gap-2">
+                    <button
+                      className="btn-secondary"
+                      onClick={() => {
+                        try { downloadQrSvg(qrPreviewRef.current ?? document.body, asset.asset_code) } catch (err) { toast.error(errorMessage(err)) }
+                      }}
+                    >
+                      <Download size={17} /> SVG
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={async () => {
+                        try { await downloadQrPng(qrPreviewRef.current ?? document.body, asset.asset_code) } catch (err) { toast.error(errorMessage(err)) }
+                      }}
+                    >
+                      <Download size={17} /> PNG
+                    </button>
+                  </div>
+                  <button className="btn-secondary mt-2 w-full" onClick={() => setPrintOpen(true)}><Printer size={18} /> Cetak Label</button>
+                  {can('admin', 'staff') && (
+                    <div className="mt-2 grid w-full grid-cols-2 gap-2">
+                      <button className="btn-secondary" disabled={qrBusy} onClick={() => setConfirmQrRegenerate(true)}><RefreshCw size={16} /> Buat Ulang</button>
+                      <button className="btn-secondary text-red-700 dark:text-red-400" disabled={qrBusy || qr?.status === 'revoked'} onClick={() => setConfirmQrRevoke(true)}><Lock size={16} /> Cabut</button>
+                    </div>
+                  )}
+                </>
+              )}
             </section>
           )}
           {canSeeAudit && (
@@ -230,7 +305,37 @@ export default function AssetDetailPage() {
       </div>
 
       <UpdateValuationModal asset={asset} open={valuationOpen} onClose={() => setValuationOpen(false)} />
-      {physical && <PrintLabelsModal open={printOpen} onClose={() => setPrintOpen(false)} assetId={asset.id} code={asset.asset_code} name={asset.name} />}
+      {physical && (
+        <PrintLabelsModal
+          open={printOpen}
+          onClose={() => setPrintOpen(false)}
+          assetId={asset.id}
+          qrToken={qr?.status === 'active' ? qr.qr_token : undefined}
+          code={asset.asset_code}
+          name={asset.name}
+          category={asset.category?.name}
+          location={asset.location?.name ?? (typeof asset.extra?.location_text === 'string' ? asset.extra.location_text : null)}
+        />
+      )}
+      <ConfirmDialog
+        open={confirmQrRegenerate}
+        title="Buat ulang QR aset?"
+        message="QR lama akan berhenti berlaku dan semua label lama perlu diganti. QR baru akan dibuat tanpa mengubah data aset."
+        confirmLabel="Buat ulang"
+        loading={qrBusy}
+        onConfirm={regenerateQr}
+        onClose={() => setConfirmQrRegenerate(false)}
+      />
+      <ConfirmDialog
+        open={confirmQrRevoke}
+        danger
+        title="Cabut QR aset?"
+        message="QR ini tidak dapat dipakai untuk membuka aset hingga dibuat ulang."
+        confirmLabel="Cabut QR"
+        loading={qrBusy}
+        onConfirm={revokeQr}
+        onClose={() => setConfirmQrRevoke(false)}
+      />
       <ConfirmDialog
         open={confirmArchive}
         danger

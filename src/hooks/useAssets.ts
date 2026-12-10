@@ -14,7 +14,7 @@ export interface AssetWithRefs extends Asset {
   employee: { full_name: string } | null
 }
 
-const SELECT = '*, category:aset_categories(name), location:aset_locations(name), employee:aset_employees(full_name)'
+const SELECT = '*, category:aset_categories(name), location:aset_locations(name), employee:aset_employees(full_name), qr:aset_qr_codes(id, qr_token, status, generated_at, revoked_at)'
 
 export const PAGE_SIZE = 10
 export type SortKey = 'newest' | 'oldest' | 'name_asc' | 'name_desc' | 'price_desc' | 'price_asc'

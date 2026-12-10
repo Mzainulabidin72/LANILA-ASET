@@ -80,6 +80,15 @@ export interface Asset {
   interest_rate: number | null
   maturity_date: string | null
   extra: Record<string, unknown>
+  qr?: AssetQrCode | null
+}
+
+export interface AssetQrCode {
+  id: number
+  qr_token: string
+  status: 'active' | 'revoked'
+  generated_at: string
+  revoked_at: string | null
 }
 
 export interface Loan {
