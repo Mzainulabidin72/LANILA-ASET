@@ -3,15 +3,18 @@
 import type { AssetCondition, AssetStatus } from '../types/database.ts'
 import { CONDITION_LABEL } from '../types/database.ts'
 
-export type ReportKind = 'assets' | 'by_location' | 'by_condition' | 'loans'
-export type AssetReportKind = Exclude<ReportKind, 'loans'>
-export type ExportFormat = 'xlsx' | 'pdf'
+export type ReportKind = 'overview' | 'assets' | 'valuation' | 'by_location' | 'by_condition' | 'loans' | 'maintenance'
+export type AssetReportKind = 'assets' | 'valuation' | 'by_location' | 'by_condition'
+export type ExportFormat = 'xlsx' | 'pdf' | 'csv'
 
 export const REPORT_LABEL: Record<ReportKind, string> = {
+  overview: 'Ringkasan Laporan',
   assets: 'Daftar Aset',
+  valuation: 'Kondisi & Nilai Aset',
   by_location: 'Aset per Lokasi',
   by_condition: 'Aset per Kondisi',
   loans: 'Riwayat Peminjaman',
+  maintenance: 'Laporan Perawatan',
 }
 
 export interface ReportAsset {
@@ -30,6 +33,7 @@ export interface ReportAsset {
 }
 
 export interface ReportLoan {
+  id?: string
   asset_code: string
   asset_name: string
   employee: string
@@ -41,13 +45,35 @@ export interface ReportLoan {
   condition_out: string
   condition_in: string
   notes: string
+  workflow_status?: string
+  overdue_days?: number
+}
+
+export interface ReportMaintenance {
+  id: string
+  maintenance_number: string
+  asset_code: string
+  asset_name: string
+  maintenance_type: string
+  title: string
+  description: string
+  scheduled_date: string
+  completion_date: string
+  status: string
+  work_status: string
+  responsible: string
+  cost: number
+  notes: string
 }
 
 const SLUG: Record<ReportKind, string> = {
+  overview: 'ringkasan',
   assets: 'daftar-aset',
+  valuation: 'kondisi-nilai-aset',
   by_location: 'aset-per-lokasi',
   by_condition: 'aset-per-kondisi',
   loans: 'riwayat-peminjaman',
+  maintenance: 'laporan-perawatan',
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0')

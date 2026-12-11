@@ -41,6 +41,19 @@
 @media print {
   #root { display: none !important; }
   body { background: #fff !important; }
+  body.report-print-mode #root { display: block !important; }
+  body.report-print-mode aside,
+  body.report-print-mode nav,
+  body.report-print-mode header,
+  body.report-print-mode button,
+  body.report-print-mode [role="radiogroup"],
+  body.report-print-mode [aria-label="Filter laporan"] {
+    display: none !important;
+  }
+  body.report-print-mode main { padding: 0 !important; }
+  body.report-print-mode .lg\:pl-64 { padding-left: 0 !important; }
+  body.report-print-mode table { width: 100% !important; min-width: 0 !important; }
+  body.report-print-mode tr { break-inside: avoid; }
 }
 
 /* ---- Halaman masuk: animasi masuk kartu + hormati prefers-reduced-motion ---- */

@@ -1,6 +1,6 @@
 import { formatDate, formatRupiah } from '@/lib/format'
 import { CONDITION_LABEL, STATUS_LABEL } from '@/types/database'
-import { type AssetGroup, type ReportAsset, type ReportLoan } from '@/lib/reportData'
+import { type AssetGroup, type ReportAsset, type ReportLoan, type ReportMaintenance } from '@/lib/reportData'
 
 const th = 'p-3 font-semibold'
 const head = 'border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400'
@@ -116,6 +116,39 @@ export function LoanPreview({ rows, startIndex }: { rows: ReportLoan[]; startInd
               <td className="whitespace-nowrap p-3 tabular-nums">{formatDate(r.due_date)}</td>
               <td className="whitespace-nowrap p-3 tabular-nums">{formatDate(r.return_date)}</td>
               <td className="p-3"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATE_CLS[r.state] ?? ''}`}>{r.state}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function MaintenancePreview({ rows }: { rows: ReportMaintenance[] }) {
+  return (
+    <div className="card overflow-x-auto">
+      <table className="w-full min-w-[860px] text-left text-sm">
+        <thead className={head}>
+          <tr>
+            <th scope="col" className={th}>ID Perawatan</th>
+            <th scope="col" className={th}>Aset</th>
+            <th scope="col" className={th}>Jenis</th>
+            <th scope="col" className={th}>Tanggal Jadwal</th>
+            <th scope="col" className={th}>Selesai</th>
+            <th scope="col" className={th}>Status</th>
+            <th scope="col" className={th}>Biaya</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {rows.map((r) => (
+            <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <td className="p-3 font-mono text-xs">{r.maintenance_number}</td>
+              <td className="p-3"><span className="block font-medium">{r.asset_name}</span><span className="font-mono text-xs text-slate-600 dark:text-slate-400">{r.asset_code}</span></td>
+              <td className="p-3">{r.maintenance_type}</td>
+              <td className="whitespace-nowrap p-3 tabular-nums">{formatDate(r.scheduled_date)}</td>
+              <td className="whitespace-nowrap p-3 tabular-nums">{formatDate(r.completion_date)}</td>
+              <td className="p-3">{r.status}</td>
+              <td className="whitespace-nowrap p-3 text-right tabular-nums">{formatRupiah(r.cost)}</td>
             </tr>
           ))}
         </tbody>

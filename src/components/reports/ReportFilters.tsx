@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { isValidRange } from '@/lib/loans'
-import type { AssetReportFilters, LoanReportFilters } from '@/lib/reports'
+import type { AssetReportFilters, LoanReportFilters, MaintenanceReportFilters } from '@/lib/reports'
 import { CONDITION_LABEL, STATUS_LABEL } from '@/types/database'
 
 export interface LookupState {
@@ -32,20 +32,22 @@ function LookupSelect({ id, label, allLabel, value, state, onChange }: { id: str
 }
 
 interface Props {
-  family: 'assets' | 'loans'
+  family: 'assets' | 'loans' | 'maintenance'
   asset: AssetReportFilters
   loan: LoanReportFilters
+  maintenance: MaintenanceReportFilters
   categories: LookupState
   locations: LookupState
   onAsset: (key: keyof AssetReportFilters, value: string) => void
   onLoan: (key: keyof LoanReportFilters, value: string) => void
+  onMaintenance: (key: keyof MaintenanceReportFilters, value: string) => void
   activeCount: number
   onClear: () => void
 }
 
 /** Hanya filter yang relevan untuk jenis laporan terpilih. Filter laporan aset dan peminjaman tidak saling dipakai. */
-export default function ReportFilters({ family, asset, loan, categories, locations, onAsset, onLoan, activeCount, onClear }: Props) {
-  const rangeOk = isValidRange(loan.from, loan.to)
+export default function ReportFilters({ family, asset, loan, maintenance, categories, locations, onAsset, onLoan, onMaintenance, activeCount, onClear }: Props) {
+  const rangeOk = isValidRange(family === 'maintenance' ? maintenance.from : loan.from, family === 'maintenance' ? maintenance.to : loan.to)
   return (
     <section className="card space-y-3 p-4" aria-label="Filter laporan">
       <div className="flex items-center justify-between gap-3">
@@ -76,6 +78,27 @@ export default function ReportFilters({ family, asset, loan, categories, locatio
             </select>
           </div>
         </div>
+      ) : family === 'maintenance' ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label htmlFor="rf-mfrom" className="label">Tanggal jadwal dari</label>
+            <input id="rf-mfrom" type="date" className="input" value={maintenance.from} max={maintenance.to || undefined} onChange={(e) => onMaintenance('from', e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="rf-mto" className="label">Tanggal jadwal sampai</label>
+            <input id="rf-mto" type="date" className="input" value={maintenance.to} min={maintenance.from || undefined} onChange={(e) => onMaintenance('to', e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="rf-mstate" className="label">Status perawatan</label>
+            <select id="rf-mstate" className="input" value={maintenance.state} onChange={(e) => onMaintenance('state', e.target.value)}>
+              <option value="">Semua status</option>
+              <option value="scheduled">Terjadwal</option>
+              <option value="ongoing">Sedang berlangsung</option>
+              <option value="overdue">Terlambat</option>
+              <option value="completed">Selesai</option>
+            </select>
+          </div>
+        </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
@@ -94,7 +117,7 @@ export default function ReportFilters({ family, asset, loan, categories, locatio
           </div>
         </div>
       )}
-      {family === 'loans' && !rangeOk && <p role="alert" className="field-error">Tanggal awal tidak boleh setelah tanggal akhir. Perbaiki rentang tanggal untuk melihat laporan.</p>}
+      {(family === 'loans' || family === 'maintenance') && !rangeOk && <p role="alert" className="field-error">Tanggal awal tidak boleh setelah tanggal akhir. Perbaiki rentang tanggal untuk melihat laporan.</p>}
       {family === 'assets' && <p className="text-xs text-slate-600 dark:text-slate-400">Laporan mencakup aset fisik/inventaris. Aset keuangan (rekening, saham, dan sejenisnya) tidak termasuk.</p>}
     </section>
   )

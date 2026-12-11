@@ -1,13 +1,16 @@
 import { useRef, type KeyboardEvent } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ClipboardList, Gauge, History, MapPin } from 'lucide-react'
+import { ClipboardList, Gauge, History, MapPin, LayoutDashboard, BadgeDollarSign, Wrench } from 'lucide-react'
 import { REPORT_LABEL, type ReportKind } from '@/lib/reportData'
 
 const ITEMS: { kind: ReportKind; icon: LucideIcon; desc: string }[] = [
+  { kind: 'overview', icon: LayoutDashboard, desc: 'Ringkasan indikator inventaris dan operasional.' },
   { kind: 'assets', icon: ClipboardList, desc: 'Seluruh aset beserta detail dan statusnya.' },
+  { kind: 'valuation', icon: BadgeDollarSign, desc: 'Nilai perolehan dan distribusi aset berdasarkan kondisi.' },
   { kind: 'by_location', icon: MapPin, desc: 'Kelompokkan aset berdasarkan lokasi penyimpanan.' },
   { kind: 'by_condition', icon: Gauge, desc: 'Analisis distribusi aset berdasarkan kondisi.' },
   { kind: 'loans', icon: History, desc: 'Tinjau transaksi peminjaman dan pengembalian berdasarkan periode.' },
+  { kind: 'maintenance', icon: Wrench, desc: 'Riwayat, jadwal, status, dan pengeluaran perawatan.' },
 ]
 
 /** Pilihan jenis laporan: radiogroup dengan navigasi panah. Satu kolom di layar sempit, dua kolom di layar lebar. */

@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, Loader2, RefreshCw } from 'lucide-react'
+import { FileSpreadsheet, FileText, Loader2, RefreshCw, Printer, Download } from 'lucide-react'
 import { formatDateTime } from '@/lib/format'
 import type { ExportFormat } from '@/lib/reportData'
 
@@ -20,6 +20,11 @@ interface Props {
 
 /** Ringkasan hasil + tombol unduh. Angka berasal dari data laporan yang sama dengan yang diekspor. */
 export default function ReportSummary({ title, total, groups, shown, chips, period, updatedAt, canExport, busy, refreshing, onExport, onRefresh }: Props) {
+  const printReport = () => {
+    document.body.classList.add('report-print-mode')
+    window.addEventListener('afterprint', () => document.body.classList.remove('report-print-mode'), { once: true })
+    window.print()
+  }
   return (
     <section className="card space-y-3 p-4" aria-label="Ringkasan laporan">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -33,12 +38,16 @@ export default function ReportSummary({ title, total, groups, shown, chips, peri
           {period && <p className="text-xs text-slate-600 dark:text-slate-400">Periode tanggal pinjam: {period}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary" onClick={() => onExport('csv')} disabled={!canExport || busy !== null} aria-busy={busy === 'csv'}>
+            {busy === 'csv' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Download size={18} aria-hidden="true" />} Unduh CSV
+          </button>
           <button type="button" className="btn-primary" onClick={() => onExport('xlsx')} disabled={!canExport || busy !== null} aria-busy={busy === 'xlsx'}>
             {busy === 'xlsx' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <FileSpreadsheet size={18} aria-hidden="true" />} Unduh Excel
           </button>
           <button type="button" className="btn-secondary" onClick={() => onExport('pdf')} disabled={!canExport || busy !== null} aria-busy={busy === 'pdf'}>
             {busy === 'pdf' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />} Unduh PDF
           </button>
+          <button type="button" className="btn-secondary" onClick={printReport} disabled={!canExport}><Printer size={18} aria-hidden="true" /> Cetak</button>
         </div>
       </div>
 
